@@ -103,7 +103,13 @@
 
 ## 4. Загрузка уровня
 
-- Время CloseContacts: 31,6 с исходно → ~10,6 с сейчас (`test\cc_lm2`, со второго запуска).
+- Время CloseContacts: 31,6 с исходно → ~9,5 с сейчас
+- Каждый запуск скрипт распаковывает `levelbank\levelN.zip` (блок файлов EnhancementsFREE, `ExtractFileFromBlock`) в
+  `levelbank	estlevel`: 187 файлов, 118 МБ, ~1 с (исправлено `levelzip`). При загрузке также удаляются 199 кэшей
+  сущностей `entitybank\*.bin`.
+- Заглушка exe при каждом запуске распаковывает движок и 39 DLL в новую `%TEMP%\dbpdataN` (~0,5 с) и не удаляет её,
+  если игру убили. Патч `tools/stub_reuse.py` (переиспользование папки) работает, но даёт ~0,2 с: основное время
+  уходит на подключение плагинов самой DBPro (~30 мс на DLL). Оставлен экспериментом. (`test\cc_lm2`, со второго запуска).
 - Текстуры грузит `DBProImageDebug` через `D3DXCreateTextureFromFileExA`. При качестве текстур «половина» игра просит
   DDS 2048 загрузить как 1024, и d3dx распаковывает DXT, уменьшает и пакует заново (~240 мс на файл). Плюс повторные
   загрузки одних и тех же файлов под разным написанием пути (`\` и `/`, регистр). 8871 загрузка, 1383 разных файла.
@@ -142,6 +148,7 @@ DLL (x86, MSVC 2022, `src/BlackHelm`, сборка `build.bat`) грузится
 | `fxcache` | 1 | эффект компилируется один раз (`D3DXCreateEffectCompiler`), дальше `D3DXCreateEffect` из байткода: 2,4 → 0,5 с |
 | `infocache` | 1 | ответы `D3DXGetImageInfoFromFileA` из памяти; отказы — только на время загрузки: 0,53 → 0,12 с |
 | `uniread` | 1 | загрузчик `universe.dbu` (Basic3D +0x40B40) читает файл одним вызовом вместо 349 000 чтений по 4–12 байт: −0,4 с; патч трёх инструкций этой функции, а не перехват ReadFile |
+| `levelzip` | 1 | `levelN.zip` не распаковывается в `testlevel` заново, если архив тот же и файлы не тронуты (отметка `bh_levelzip.txt`): −1 с; `2` — только лог вызовов |
 | `buildmips` | 1 | при сборке игры DDS без мипов получают полную цепочку (перехват `CopyFileA` в `DBProFileDebug`) |
 | `profile`, `profilesec`, `profilems`, `profilefocus` | 0, 3, 1, — | семплирующий профайлер главного потока; `profilefocus=Module.dll:export` — разбивка внутри одной команды |
 | `diag`, `fxlog`, `texlog`, `filestats` | 0 | диагностика |
@@ -170,7 +177,7 @@ DLL (x86, MSVC 2022, `src/BlackHelm`, сборка `build.bat`) грузится
 ## 7. Где что лежит
 
 - `src/BlackHelm/` — DLL: `BlackHelm.cpp` (ядро, перехват порталов, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
-  `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `BuildMips.inc`,
+  `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `BuildMips.inc`,
   `FileStats.inc`; `test/` — офлайн-тест окклюдера.
 - `tools/` — разбор и пересборка exe, патч `portalblock`, сборка без редактора, подготовка тестовых копий, анализ порталов и комнат.
 - `notes/` — разборы по темам (01 порталы, 02 переход уровней, 03 portalblock и зоны, 04 тестовый уровень, 05 карты,
