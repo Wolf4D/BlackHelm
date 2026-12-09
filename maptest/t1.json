@@ -1,0 +1,10 @@
+[
+ {"op":"room","layer":5,"x1":2,"y1":2,"x2":4,"y2":4,"seg":"/sciencepack/labroom.fps"},
+ {"op":"room","layer":5,"x1":5,"y1":4,"x2":6,"y2":6,"seg":"/sciencepack/labroom.fps"},
+ {"op":"room","layer":5,"x1":9,"y1":2,"x2":11,"y2":4,"seg":"/office/officeroom21.fps"},
+ {"op":"room","layer":5,"x1":12,"y1":2,"x2":14,"y2":4,"seg":"/office/officeroom21.fps"},
+ {"op":"wall","layer":5,"x":11,"y":3,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":11,"y":2,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":11,"y":4,"side":"right","both":true},
+ {"op":"overlay","layer":5,"x":11,"y":3,"seg":"/scifi/scenery/Door Armoury (auto).fps","orient":"right"}
+]

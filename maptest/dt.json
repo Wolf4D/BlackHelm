@@ -1,0 +1,1087 @@
+{
+    "cells": [
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LT",
+            "x": 2,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "T",
+            "x": 3,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "TR",
+            "x": 4,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LT",
+            "x": 5,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "T",
+            "x": 6,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "TR",
+            "x": 7,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LT",
+            "x": 8,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "T",
+            "x": 9,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "TR",
+            "x": 10,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LT",
+            "x": 11,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "T",
+            "x": 12,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "TR",
+            "x": 13,
+            "y": 10
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "L",
+            "x": 2,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 3,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "R",
+            "x": 4,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "L",
+            "x": 5,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "R",
+            "x": 7,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "L",
+            "x": 8,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 9,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "R",
+            "x": 10,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "L",
+            "x": 11,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 12,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "R",
+            "x": 13,
+            "y": 11
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LB",
+            "x": 2,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "B",
+            "x": 3,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "RB",
+            "x": 4,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LB",
+            "x": 5,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "B",
+            "x": 6,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "RB",
+            "x": 7,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LB",
+            "x": 8,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "B",
+            "x": 9,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "RB",
+            "x": 10,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LB",
+            "x": 11,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "B",
+            "x": 12,
+            "y": 12
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "RB",
+            "x": 13,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 2,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 3,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 7,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 8,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 9,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 10,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 11,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 12,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 13,
+            "y": 10
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 2,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 3,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 7,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 8,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 9,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 10,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 11,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 12,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 13,
+            "y": 11
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 2,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 3,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 7,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 8,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 9,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 10,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 11,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 12,
+            "y": 12
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 13,
+            "y": 12
+        }
+    ],
+    "entities": [
+        {
+            "aimain": "autodoor.fpi",
+            "cell": [
+                5,
+                4,
+                11
+            ],
+            "fixed": 1,
+            "fpe": "\\scifi\\scenery\\doors\\door_a.fpe",
+            "i": 0,
+            "name": "Iron Door (auto)",
+            "pos": [
+                499,
+                550,
+                -1150
+            ],
+            "ry": 90
+        },
+        {
+            "aimain": "autodoor.fpi",
+            "cell": [
+                5,
+                7,
+                11
+            ],
+            "fixed": 1,
+            "fpe": "\\scifi\\scenery\\doors\\door_a.fpe",
+            "i": 1,
+            "name": "Iron Door (auto)",
+            "pos": [
+                799,
+                550,
+                -1150
+            ],
+            "ry": 90
+        },
+        {
+            "aimain": "autodoor.fpi",
+            "cell": [
+                5,
+                10,
+                11
+            ],
+            "fixed": 1,
+            "fpe": "\\scifi\\scenery\\doors\\door_a.fpe",
+            "i": 2,
+            "name": "Iron Door (auto)",
+            "pos": [
+                1099,
+                550,
+                -1150
+            ],
+            "ry": 90
+        },
+        {
+            "cell": [
+                5,
+                2,
+                11
+            ],
+            "fpe": "\\_markers\\Player Start.fpe",
+            "i": 3,
+            "name": "Player Start",
+            "pos": [
+                250,
+                514,
+                -1150
+            ],
+            "ry": 90
+        },
+        {
+            "aimain": "light1.fpi",
+            "cell": [
+                5,
+                3,
+                11
+            ],
+            "fpe": "\\_markers\\white light.fpe",
+            "i": 4,
+            "name": "Light",
+            "pos": [
+                350,
+                557,
+                -1150
+            ],
+            "ry": 0,
+            "static": 1
+        },
+        {
+            "aimain": "light1.fpi",
+            "cell": [
+                5,
+                6,
+                11
+            ],
+            "fpe": "\\_markers\\white light.fpe",
+            "i": 5,
+            "name": "Light",
+            "pos": [
+                650,
+                557,
+                -1150
+            ],
+            "ry": 0,
+            "static": 1
+        },
+        {
+            "aimain": "light1.fpi",
+            "cell": [
+                5,
+                9,
+                11
+            ],
+            "fpe": "\\_markers\\white light.fpe",
+            "i": 6,
+            "name": "Light",
+            "pos": [
+                950,
+                557,
+                -1150
+            ],
+            "ry": 0,
+            "static": 1
+        },
+        {
+            "aimain": "light1.fpi",
+            "cell": [
+                5,
+                12,
+                11
+            ],
+            "fpe": "\\_markers\\white light.fpe",
+            "i": 7,
+            "name": "Light",
+            "pos": [
+                1250,
+                557,
+                -1150
+            ],
+            "ry": 0,
+            "static": 1
+        }
+    ],
+    "entitybank": [
+        "1 \\scifi\\scenery\\doors\\door_a.fpe",
+        "2 \\_markers\\Player Start.fpe",
+        "3 \\_markers\\white light.fpe"
+    ],
+    "header": {
+        "layermax": 20,
+        "maxx": 40,
+        "maxy": 40,
+        "olaylistmax": 100
+    },
+    "overlays": [
+        {
+            "l": 5,
+            "list": [
+                {
+                    "orient": 1,
+                    "seg": 2
+                }
+            ],
+            "x": 4,
+            "y": 11
+        },
+        {
+            "l": 5,
+            "list": [
+                {
+                    "orient": 1,
+                    "seg": 3
+                }
+            ],
+            "x": 7,
+            "y": 11
+        },
+        {
+            "l": 5,
+            "list": [
+                {
+                    "orient": 1,
+                    "seg": 4
+                }
+            ],
+            "x": 10,
+            "y": 11
+        }
+    ],
+    "segments": [
+        {
+            "found": true,
+            "i": 1,
+            "overlay": 0,
+            "path": "\\sciencepack\\labroom.fps"
+        },
+        {
+            "entityparts": 1,
+            "found": true,
+            "i": 2,
+            "overlay": 1,
+            "path": "\\scifi\\scenery\\Door Armoury (auto).fps"
+        },
+        {
+            "entityparts": 1,
+            "found": true,
+            "i": 3,
+            "overlay": 1,
+            "path": "\\BlackHelm\\Door Armoury PM2 (auto).fps"
+        },
+        {
+            "entityparts": 1,
+            "found": true,
+            "i": 4,
+            "overlay": 1,
+            "path": "\\BlackHelm\\Door Armoury PM3 (auto).fps"
+        }
+    ]
+}

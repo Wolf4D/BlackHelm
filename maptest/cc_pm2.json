@@ -1,0 +1,62 @@
+[
+ {
+  "op": "seg_replace",
+  "from": "scifi/scenery/Door Armoury (auto).fps",
+  "to": "BlackHelm/CC/Door Armoury (auto) PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Scificom/Doors/Airlock door/Airlock_door2.fps",
+  "to": "BlackHelm/CC/Airlock_door2 PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "ww2/scenery/Door Vault (use).fps",
+  "to": "BlackHelm/CC/Door Vault (use) PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "OfficePack/Lift/Lift Doors A.fps",
+  "to": "BlackHelm/CC/Lift Doors A PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "sciencepack/classdoor3(use).fps",
+  "to": "BlackHelm/CC/classdoor3(use) PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Eckepack/breakabledoor/breakable wooden door.fps",
+  "to": "BlackHelm/CC/breakable wooden door PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Modern Day/Doors/Door 2.fps",
+  "to": "BlackHelm/CC/Door 2 PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Modern Day 2/Doors/Bathroom Door.fps",
+  "to": "BlackHelm/CC/Bathroom Door PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Kasseyus/Space Derelict/Corridor 2/Doors and Windows/[NEW] C2D1.fps",
+  "to": "BlackHelm/CC/[NEW] C2D1 PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Kasseyus/Space Derelict/Corridor 2/Doors and Windows/[NEW] C2D1a.fps",
+  "to": "BlackHelm/CC/[NEW] C2D1a PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "Kasseyus/Space Derelict/Corridor 3/Doors and Windows/[NEW] C3D2.fps",
+  "to": "BlackHelm/CC/[NEW] C3D2 PM2.fps"
+ },
+ {
+  "op": "seg_replace",
+  "from": "scifi/scenery/Door Control Room (emboss).fps",
+  "to": "BlackHelm/CC/Door Control Room (emboss) PM2.fps"
+ }
+]

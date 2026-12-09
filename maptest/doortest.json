@@ -1,0 +1,21 @@
+[
+ {"op":"template","path":"C:/Program Files (x86)/The Game Creators/FPS Creator/Files/mapbank/Slipgate/Demo/CloseContacts.fpm"},
+ {"op":"room","layer":5,"x1":2,"y1":10,"x2":13,"y2":12,"seg":"sciencepack/labroom.fps"},
+ {"op":"wall","layer":5,"x":4,"y":10,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":4,"y":11,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":4,"y":12,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":7,"y":10,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":7,"y":11,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":7,"y":12,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":10,"y":10,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":10,"y":11,"side":"right","both":true},
+ {"op":"wall","layer":5,"x":10,"y":12,"side":"right","both":true},
+ {"op":"overlay","layer":5,"x":4,"y":11,"seg":"scifi/scenery/Door Armoury (auto).fps","orient":"right"},
+ {"op":"overlay","layer":5,"x":7,"y":11,"seg":"BlackHelm/Door Armoury PM2 (auto).fps","orient":"right"},
+ {"op":"overlay","layer":5,"x":10,"y":11,"seg":"BlackHelm/Door Armoury PM3 (auto).fps","orient":"right"},
+ {"op":"entity","fpe":"_markers/Player Start.fpe","cell":[5,2,11],"offset":[0,14,0],"ry":90,"mode":"template"},
+ {"op":"entity","fpe":"_markers/white light.fpe","cell":[5,3,11],"offset":[0,57,0],"mode":"template"},
+ {"op":"entity","fpe":"_markers/white light.fpe","cell":[5,6,11],"offset":[0,57,0],"mode":"template"},
+ {"op":"entity","fpe":"_markers/white light.fpe","cell":[5,9,11],"offset":[0,57,0],"mode":"template"},
+ {"op":"entity","fpe":"_markers/white light.fpe","cell":[5,12,11],"offset":[0,57,0],"mode":"template"}
+]

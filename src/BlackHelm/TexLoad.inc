@@ -1,0 +1,307 @@
+// Texture loads (texlog=1): DBProImageDebug loads every image with D3DXCreateTextureFromFileExA (or from memory,
+// or into a surface). Each call is timed with its file, size, format and mip/filter arguments; a summary by file
+// type and the slowest loads go to the log every 200 loads and when the first frame is drawn.
+static int g_texLog = 0;
+// texcache (default 1): a repeat load of the same file with the same arguments gets the texture already made
+// (AddRef) instead of a new one. The cache holds its own reference only while loads go on: it is emptied once
+// 120 frames pass without a texture load, so textures the game frees are freed.
+// texfast (default 1): a DDS whose size and format already match and whose file holds the full mip chain is
+// copied as it is (filters NONE) instead of being decoded, filtered and compressed again.
+static int g_texCache = 1, g_texFast = 1;
+// texdisk (default 1): a texture d3dx had to rebuild (resize, mip chain, recompress: over 10 ms) is saved after the
+// load as a ready DDS in %LOCALAPPDATA%\BlackHelm	excache, with its file info beside it (.inf). Next start the same
+// load (same file, size, date and arguments) is served from that DDS with filters NONE - a plain copy.
+static int g_texDisk = 1;
+typedef HRESULT (WINAPI* PSaveTex)(LPCSTR, DWORD, void*, const void*);
+static PSaveTex g_saveTex; static char g_tdDir[MAX_PATH]; static bool g_tdReady;
+static LONG g_tdHits, g_tdWrites, g_tdWriteFail; static double g_tdHitMs, g_tdWriteMs;
+static void TexNorm(LPCSTR in, char* out);
+static void LoadIoReport(); static void LoadIoFrame();
+static bool TexDiskKey(LPCSTR file, UINT w, UINT h, UINT mips, DWORD fmt, DWORD pool, DWORD filt, DWORD mfilt, char* dds, char* inf)
+{
+    WIN32_FILE_ATTRIBUTE_DATA fa;
+    if (!g_tdReady || !GetFileAttributesExA(file, GetFileExInfoStandard, &fa) || (fa.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return false;
+    char norm[MAX_PATH]; TexNorm(file, norm);
+    unsigned long long hsh = 1469598103934665603ull;
+    for (const char* p = norm; *p; p++) hsh = (hsh ^ (BYTE)*p) * 1099511628211ull;
+    DWORD a[11] = { w, h, mips, fmt, pool, filt, mfilt, fa.nFileSizeLow, fa.nFileSizeHigh, fa.ftLastWriteTime.dwLowDateTime, fa.ftLastWriteTime.dwHighDateTime };
+    for (int i = 0; i < 11; i++) for (int b = 0; b < 4; b++) hsh = (hsh ^ ((a[i] >> (8 * b)) & 0xFF)) * 1099511628211ull;
+    const char* base = strrchr(norm, 0x5C); base = base ? base + 1 : norm;
+    char nm[40]; _snprintf(nm, sizeof nm, "%.24s", base); for (char* p = nm; *p; p++) if (*p == '.' || *p == ' ') *p = '_';
+    _snprintf(dds, MAX_PATH, "%s%s_%016llX.dds", g_tdDir, nm, hsh);
+    _snprintf(inf, MAX_PATH, "%s%s_%016llX.inf", g_tdDir, nm, hsh);
+    return true;
+}
+static void TexDiskInit()
+{
+    if (!g_texDisk) return;
+    if (HMODULE dx = GetModuleHandleA("d3dx9_31.dll")) g_saveTex = (PSaveTex)GetProcAddress(dx, "D3DXSaveTextureToFileA");
+    char la[MAX_PATH]; DWORD n = GetEnvironmentVariableA("LOCALAPPDATA", la, sizeof la);
+    if (!g_saveTex || !n || n >= MAX_PATH - 40) { Log("tex: disk cache off (no d3dx save or LOCALAPPDATA)"); return; }
+    _snprintf(g_tdDir, sizeof g_tdDir, "%s\\BlackHelm", la); CreateDirectoryA(g_tdDir, 0);
+    _snprintf(g_tdDir, sizeof g_tdDir, "%s\\BlackHelm\\texcache\\", la); CreateDirectoryA(g_tdDir, 0);
+    g_tdReady = (GetFileAttributesA(g_tdDir) & FILE_ATTRIBUTE_DIRECTORY) != 0 && GetFileAttributesA(g_tdDir) != INVALID_FILE_ATTRIBUTES;
+    Log("tex: disk cache %s at %s", g_tdReady ? "on" : "off (folder not made)", g_tdDir);
+}
+struct TexCacheE { DWORD hash; char path[MAX_PATH]; UINT w, h, mips; DWORD usage, fmt, pool, filt, mfilt, ck; void* tex; BYTE info[28]; };
+static TexCacheE* g_tc; static int g_tcN; static LONG g_tcHits, g_tcFast, g_tcSkip; static double g_tcFastMs; static LONG g_texLastLoadFrame;
+typedef HRESULT (WINAPI* PTexFile)(void*, LPCSTR, UINT, UINT, UINT, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, void*, void*, void**);
+typedef HRESULT (WINAPI* PTexMem)(void*, const void*, UINT, UINT, UINT, UINT, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, void*, void*, void**);
+typedef HRESULT (WINAPI* PSurfFile)(void*, const void*, const RECT*, LPCSTR, const RECT*, DWORD, DWORD, void*);
+static PTexFile g_texFileOrig; static PTexMem g_texMemOrig; static PSurfFile g_surfFileOrig;
+struct TexInfo { UINT w, h, depth, mips; DWORD fmt, res, imgfmt; };   // D3DXIMAGE_INFO
+struct TexKind { char ext[8]; LONG n; double ms; double mb; };
+static TexKind g_tk[16]; static int g_tkN; static double g_texMs; static LONG g_texN;
+struct TexSlow { double ms; char name[96]; UINT w, h, srcMips; DWORD srcFmt, fmt; int mips; DWORD filt, mfilt; };
+static TexSlow g_ts[12];
+static CRITICAL_SECTION g_texCs; static bool g_texReported;
+struct TexSeen { DWORD hash; LONG n; double ms; char name[72]; };
+static TexSeen g_txSeen[16384]; static LONG g_seenUnique, g_seenRepeat; static double g_seenRepeatMs;
+static DWORD g_argW[4], g_argH[4], g_argUsage, g_argPool, g_argFmtDefault; static LONG g_argNotDefaultSize, g_argSameSize, g_ddsFullMips, g_ddsNoMips;
+static void TexSeenNote(LPCSTR file, double ms)
+{
+    if (!file) return;
+    DWORD h = 2166136261u; for (const char* p = file; *p; p++) h = (h ^ (BYTE)tolower(*p)) * 16777619u;
+    if (!h) h = 1;
+    for (DWORD i = h & 16383, k = 0; k < 16384; k++, i = (i + 1) & 16383)
+    {
+        if (g_txSeen[i].hash == h) { g_txSeen[i].n++; g_txSeen[i].ms += ms; g_seenRepeat++; g_seenRepeatMs += ms; return; }
+        if (!g_txSeen[i].hash)
+        {
+            g_txSeen[i].hash = h; g_txSeen[i].n = 1; g_txSeen[i].ms = ms; g_seenUnique++;
+            size_t L = strlen(file); _snprintf(g_txSeen[i].name, sizeof g_txSeen[i].name, "%s", L > 70 ? file + L - 70 : file);
+            return;
+        }
+    }
+}
+
+static void TexReport(const char* why)
+{
+    EnterCriticalSection(&g_texCs);
+    Log("tex: %s - %d loads, %.0f ms in d3dx | distinct files %d, repeat loads %d (%.0f ms)", why, g_texN, g_texMs, g_seenUnique, g_seenRepeat, g_seenRepeatMs);
+    Log("tex:   args: size given (not D3DX_DEFAULT) %d, equal to file size %d | dds with full mip chain in file %d, dds without mips %d | last usage %X pool %d",
+        g_argNotDefaultSize, g_argSameSize, g_ddsFullMips, g_ddsNoMips, g_argUsage, g_argPool);
+    {
+        static int top[15]; int nt = 0;
+        for (int i = 0; i < 16384; i++)
+        {
+            if (g_txSeen[i].n < 2) continue;
+            int p = nt < 15 ? nt++ : 14;
+            if (nt == 15 && p == 14 && g_txSeen[top[14]].n >= g_txSeen[i].n) continue;
+            top[p] = i;
+            while (p > 0 && g_txSeen[top[p - 1]].n < g_txSeen[top[p]].n) { int x = top[p]; top[p] = top[p - 1]; top[p - 1] = x; p--; }
+        }
+        for (int k = 0; k < nt; k++) Log("tex:   repeated x%-4d %7.0f ms  %s", g_txSeen[top[k]].n, g_txSeen[top[k]].ms, g_txSeen[top[k]].name);
+    }
+    for (int i = 0; i < g_tkN; i++)
+        Log("tex:   %-5s %4d loads, %7.0f ms (%.1f ms each), %.0f MB pixels", g_tk[i].ext, g_tk[i].n, g_tk[i].ms, g_tk[i].ms / g_tk[i].n, g_tk[i].mb);
+    for (int i = 0; i < 12 && g_ts[i].ms > 0; i++)
+        Log("tex:   slow %6.1f ms %s %ux%u src fmt %08X mips %u -> fmt %08X mips %d filter %08X mipfilter %08X",
+            g_ts[i].ms, g_ts[i].name, g_ts[i].w, g_ts[i].h, g_ts[i].srcFmt, g_ts[i].srcMips, g_ts[i].fmt, g_ts[i].mips, g_ts[i].filt, g_ts[i].mfilt);
+    LeaveCriticalSection(&g_texCs);
+}
+static void TexNote(LPCSTR file, double ms, const TexInfo* inf, DWORD fmt, int mips, DWORD filt, DWORD mfilt)
+{
+    const char* dot = file ? strrchr(file, '.') : 0;
+    char ext[8]; _snprintf(ext, sizeof ext, "%s", dot ? dot + 1 : (file ? "?" : "mem")); _strlwr(ext);
+    EnterCriticalSection(&g_texCs);
+    int k = 0; while (k < g_tkN && strcmp(g_tk[k].ext, ext)) k++;
+    if (k == g_tkN && g_tkN < 16) { strcpy(g_tk[g_tkN].ext, ext); g_tk[g_tkN].n = 0; g_tk[g_tkN].ms = g_tk[g_tkN].mb = 0; g_tkN++; }
+    if (k < g_tkN) { g_tk[k].n++; g_tk[k].ms += ms; if (inf) g_tk[k].mb += inf->w * (double)inf->h * 4 / 1048576.0; }
+    g_texN++; g_texMs += ms;
+    int s = 11; if (ms > g_ts[s].ms)
+    {
+        while (s > 0 && ms > g_ts[s - 1].ms) { g_ts[s] = g_ts[s - 1]; s--; }
+        TexSlow& t = g_ts[s]; t.ms = ms;
+        const char* b = file ? strrchr(file, 0x5C) : 0; _snprintf(t.name, sizeof t.name, "%s", b ? b + 1 : (file ? file : "(memory)"));
+        t.w = inf ? inf->w : 0; t.h = inf ? inf->h : 0; t.srcFmt = inf ? inf->fmt : 0; t.srcMips = inf ? inf->mips : 0;
+        t.fmt = fmt; t.mips = mips; t.filt = filt; t.mfilt = mfilt;
+    }
+    LeaveCriticalSection(&g_texCs);
+    if (g_texN % 200 == 0) TexReport("so far");
+}
+static double TexMs(LARGE_INTEGER a) { LARGE_INTEGER b, f; QueryPerformanceCounter(&b); QueryPerformanceFrequency(&f); return (b.QuadPart - a.QuadPart) * 1000.0 / f.QuadPart; }
+
+typedef HRESULT (WINAPI* PImgInfo)(LPCSTR, void*);
+static PImgInfo g_imgInfo;
+static void TexNorm(LPCSTR in, char* out)   // lower case, slash -> backslash, repeated separators collapsed
+{
+    int k = 0;
+    for (const char* p = in; *p && k < MAX_PATH - 1; p++)
+    {
+        char c = (char)tolower((BYTE)*p); if (c == '/') c = 0x5C;
+        if (c == 0x5C && k && out[k - 1] == 0x5C) continue;
+        out[k++] = c;
+    }
+    out[k] = 0;
+}
+static DWORD TexHash(LPCSTR norm) { DWORD h = 2166136261u; for (const char* p = norm; *p; p++) h = (h ^ (BYTE)*p) * 16777619u; return h ? h : 1; }
+static void TexCacheFlush()
+{
+    EnterCriticalSection(&g_texCs);
+    int n = g_tcN;
+    for (int i = 0; i < g_tcN; i++) if (g_tc[i].tex) { IUnknown* u = (IUnknown*)g_tc[i].tex; u->Release(); }
+    g_tcN = 0;
+    LeaveCriticalSection(&g_texCs);
+    if (g_tdReady) Log("tex: disk cache: %d loads served from it (%.0f ms), %d textures written (%.0f ms), %d write failures", g_tdHits, g_tdHitMs, g_tdWrites, g_tdWriteMs, g_tdWriteFail);
+    if (n) Log("tex: cache emptied (%d textures, %d repeat loads served, %d dds copied as is (%d of them smaller level) in %.0f ms)", n, g_tcHits, g_tcFast, g_tcSkip, g_tcFastMs);
+}
+static void TexFrame() { if (g_tcN && g_frameTotal - g_texLastLoadFrame > 120) TexCacheFlush(); }
+static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT mips, DWORD usage, DWORD fmt, DWORD pool, DWORD filt, DWORD mfilt, DWORD ck, void* info, void* pal, void** out)
+{
+    TexInfo local; if (!info) info = &local; memset(info, 0, sizeof(TexInfo));
+    g_texLastLoadFrame = g_frameTotal;
+    DWORD hash = 0; char norm[MAX_PATH];
+    if (g_texCache && file && !pal && out && strlen(file) < MAX_PATH)
+    {
+        TexNorm(file, norm); hash = TexHash(norm);
+        EnterCriticalSection(&g_texCs);
+        for (int i = 0; i < g_tcN; i++)
+        {
+            TexCacheE& e = g_tc[i];
+            if (e.hash == hash && e.w == w && e.h == h && e.mips == mips && e.usage == usage && e.fmt == fmt && e.pool == pool &&
+                e.filt == filt && e.mfilt == mfilt && e.ck == ck && !strcmp(e.path, norm))
+            {
+                ((IUnknown*)e.tex)->AddRef(); *out = e.tex; memcpy(info, e.info, sizeof(TexInfo)); g_tcHits++;
+                LeaveCriticalSection(&g_texCs);
+                if (g_texLog) TexNote(file, 0, (TexInfo*)info, fmt, (int)mips, filt, mfilt);
+                return S_OK;
+            }
+        }
+        LeaveCriticalSection(&g_texCs);
+    }
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    DWORD f2 = filt, m2 = mfilt; bool fast = false;
+    if (g_texFast && g_imgInfo && file && usage == 0)
+    {
+        const char* dot = strrchr(file, '.');
+        TexInfo fi; memset(&fi, 0, sizeof fi);
+        if (dot && !_stricmp(dot, ".dds") && g_imgInfo(file, &fi) == S_OK && fi.imgfmt == 4 && fi.res == 3 /* D3DRTYPE_TEXTURE */)
+        {
+            UINT full = 1; for (UINT m = fi.w > fi.h ? fi.w : fi.h; m > 1; m >>= 1) full++;
+            // the game asks for the file size, or for it halved k times (texture quality): with the whole mip chain
+            // in the file, level k is already there - skip k levels (D3DX_SKIP_DDS_MIP_LEVELS) and copy the rest
+            int skip = -1;
+            if ((w == 0 || w == 0xFFFFFFFF) && (h == 0 || h == 0xFFFFFFFF)) skip = 0;
+            else for (int k = 0; k < 8 && (fi.w >> k) && (fi.h >> k); k++) if (w == (fi.w >> k) && h == (fi.h >> k)) { skip = k; break; }
+            bool fmtOk = fmt == 0 || fmt == fi.fmt;
+            bool mipOk = fi.mips == full && (mips == 0 || mips == 0xFFFFFFFF);
+            if (skip >= 0 && fmtOk && mipOk) { f2 = 1; m2 = ((DWORD)skip << 26) | 1; fast = true; g_tcSkip += skip > 0; }
+        }
+    }
+    char tdDds[MAX_PATH], tdInf[MAX_PATH]; bool tdKey = false;
+    if (g_tdReady && !fast && file && !pal && out && ck == 0 && usage == 0)
+    {
+        tdKey = TexDiskKey(file, w, h, mips, fmt, pool, filt, mfilt, tdDds, tdInf);
+        HANDLE fi = tdKey ? CreateFileA(tdInf, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0) : INVALID_HANDLE_VALUE;
+        if (fi != INVALID_HANDLE_VALUE)
+        {
+            BYTE saved[sizeof(TexInfo)]; DWORD rd = 0;
+            BOOL ok = ReadFile(fi, saved, sizeof saved, &rd, 0) && rd == sizeof saved; CloseHandle(fi);
+            TexInfo tmp;
+            if (ok && g_texFileOrig(dev, tdDds, w, h, mips, usage, fmt, pool, 1, 1, 0, &tmp, 0, out) == S_OK && *out)
+            {
+                memcpy(info, saved, sizeof saved); g_tdHits++; g_tdHitMs += TexMs(t0);
+                if (hash)
+                {
+                    EnterCriticalSection(&g_texCs);
+                    if (!g_tc) g_tc = (TexCacheE*)calloc(4096, sizeof(TexCacheE));
+                    if (g_tc && g_tcN < 4096)
+                    {
+                        TexCacheE& e = g_tc[g_tcN++];
+                        e.hash = hash; strcpy(e.path, norm); e.w = w; e.h = h; e.mips = mips; e.usage = usage; e.fmt = fmt; e.pool = pool;
+                        e.filt = filt; e.mfilt = mfilt; e.ck = ck; e.tex = *out; ((IUnknown*)e.tex)->AddRef(); memcpy(e.info, info, sizeof(TexInfo));
+                    }
+                    LeaveCriticalSection(&g_texCs);
+                }
+                if (g_texLog) TexNote(file, TexMs(t0), (TexInfo*)info, fmt, (int)mips, filt, mfilt);
+                return S_OK;
+            }
+        }
+    }
+    HRESULT hr = g_texFileOrig(dev, file, w, h, mips, usage, fmt, pool, f2, m2, ck, info, pal, out);
+    if (tdKey && hr == S_OK && *out && TexMs(t0) > 10)
+    {
+        LARGE_INTEGER w0; QueryPerformanceCounter(&w0);
+        char tmpDds[MAX_PATH]; _snprintf(tmpDds, sizeof tmpDds, "%s.tmp.dds", tdDds);
+        if (g_saveTex(tmpDds, 4 /* D3DXIFF_DDS */, *out, 0) == S_OK && MoveFileExA(tmpDds, tdDds, MOVEFILE_REPLACE_EXISTING))
+        {
+            HANDLE fo = CreateFileA(tdInf, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0); DWORD wr = 0;
+            if (fo != INVALID_HANDLE_VALUE) { WriteFile(fo, info, sizeof(TexInfo), &wr, 0); CloseHandle(fo); }
+            if (wr == sizeof(TexInfo)) g_tdWrites++; else { DeleteFileA(tdInf); g_tdWriteFail++; }
+        }
+        else { DeleteFileA(tmpDds); g_tdWriteFail++; }
+        g_tdWriteMs += TexMs(w0);
+    }
+    if (fast) { g_tcFast++; g_tcFastMs += TexMs(t0); }
+    static LONG s_chk;
+    if (fast && g_texLog && hr == S_OK && *out && s_chk < 6 && (m2 >> 26))
+    {
+        s_chk++;
+        void** vt = *(void***)*out;
+        DWORD lv = ((DWORD (__stdcall*)(void*))vt[13])(*out);
+        struct { DWORD fmt, type, usage, pool, ms, mq, w, h; } d = { 0 };
+        ((HRESULT (__stdcall*)(void*, UINT, void*))vt[17])(*out, 0, &d);
+        Log("tex: check %s asked %ux%u -> got %ux%u, %u levels, fmt %08X, skip %u, %.1f ms", file, w, h, d.w, d.h, lv, d.fmt, m2 >> 26, TexMs(t0));
+    }
+    if (g_texLog > 1 && TexMs(t0) > 100) { TexInfo* in = (TexInfo*)info; Log("tex: slow %.0f ms %s | args %ux%u mips %d usage %X fmt %08X pool %d ck %08X | file %ux%u mips %u fmt %08X res %u type %u | fast %d imginfo %p",
+        TexMs(t0), file, w, h, (int)mips, usage, fmt, pool, ck, in->w, in->h, in->mips, in->fmt, in->res, in->imgfmt, fast, g_imgInfo); }
+    if (hash && hr == S_OK && *out)
+    {
+        EnterCriticalSection(&g_texCs);
+        if (!g_tc) g_tc = (TexCacheE*)calloc(4096, sizeof(TexCacheE));
+        if (g_tc && g_tcN < 4096)
+        {
+            TexCacheE& e = g_tc[g_tcN++];
+            e.hash = hash; strcpy(e.path, norm); e.w = w; e.h = h; e.mips = mips; e.usage = usage; e.fmt = fmt; e.pool = pool;
+            e.filt = filt; e.mfilt = mfilt; e.ck = ck; e.tex = *out; ((IUnknown*)e.tex)->AddRef(); memcpy(e.info, info, sizeof(TexInfo));
+        }
+        LeaveCriticalSection(&g_texCs);
+    }
+    if (!g_texLog) return hr;
+    double ms = TexMs(t0);
+    TexInfo* in = (TexInfo*)info;
+    EnterCriticalSection(&g_texCs);
+    TexSeenNote(file, ms);
+    g_argUsage = usage; g_argPool = pool;
+    if (w != 0 && w != 0xFFFFFFFF && w != 0xFFFFFFFE) { g_argNotDefaultSize++; if (w == in->w && h == in->h) g_argSameSize++; }
+    if (in->imgfmt == 4 /* D3DXIFF_DDS */) { UINT full = 1; for (UINT m = in->w > in->h ? in->w : in->h; m > 1; m >>= 1) full++; if (in->mips >= full) g_ddsFullMips++; else if (in->mips <= 1) g_ddsNoMips++; }
+    LeaveCriticalSection(&g_texCs);
+    TexNote(file, ms, in, fmt, (int)mips, filt, mfilt);
+    return hr;
+}
+static HRESULT WINAPI TexMemHook(void* dev, const void* src, UINT sz, UINT w, UINT h, UINT mips, DWORD usage, DWORD fmt, DWORD pool, DWORD filt, DWORD mfilt, DWORD ck, void* info, void* pal, void** out)
+{
+    TexInfo local; if (!info) info = &local; memset(info, 0, sizeof(TexInfo));
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    HRESULT hr = g_texMemOrig(dev, src, sz, w, h, mips, usage, fmt, pool, filt, mfilt, ck, info, pal, out);
+    TexNote(0, TexMs(t0), (TexInfo*)info, fmt, (int)mips, filt, mfilt);
+    return hr;
+}
+static HRESULT WINAPI SurfFileHook(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck, void* info)
+{
+    TexInfo local; if (!info) info = &local; memset(info, 0, sizeof(TexInfo));
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    HRESULT hr = g_surfFileOrig(dst, pal, dr, file, sr, filt, ck, info);
+    char tag[MAX_PATH + 8]; _snprintf(tag, sizeof tag, "%s.surface", file ? file : "(null)");   // own row: surface loads
+    TexNote(tag, TexMs(t0), (TexInfo*)info, 0, 0, filt, 0);
+    return hr;
+}
+static void TexFirstFrame() { if (g_texLog && g_texN) TexReport("level loaded (first frame drawn)"); FsReport(); FxLoadReport(); LoadIoReport(); }
+static void TexFramePublic() { TexFrame(); LoadIoFrame(); }
+static void TexInstall()
+{
+    if (!g_texLog && !g_texCache && !g_texFast && !g_texDisk) return;
+    InitializeCriticalSection(&g_texCs);
+    TexDiskInit();
+    if (HMODULE dx = GetModuleHandleA("d3dx9_31.dll")) g_imgInfo = (PImgInfo)GetProcAddress(dx, "D3DXGetImageInfoFromFileA");
+    HMODULE im = GetModuleHandleA("DBProImageDebug.dll");
+    if (!im) { Log("tex: DBProImageDebug.dll not loaded"); return; }
+    HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXCreateTextureFromFileExA", (void*)TexFileHook, (void**)&g_texFileOrig);
+    if (g_texLog)
+    {
+        HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXCreateTextureFromFileInMemoryEx", (void*)TexMemHook, (void**)&g_texMemOrig);
+        HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXLoadSurfaceFromFileA", (void*)SurfFileHook, (void**)&g_surfFileOrig);
+    }
+    Log("tex: texture loads hooked: timing %d, repeat cache %d, dds copied as is %d", g_texLog, g_texCache, g_texFast);
+}

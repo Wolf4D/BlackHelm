@@ -1,0 +1,21 @@
+# large or generated: builds, test copies, backups, extracted engine binaries, disassembly
+/builds/
+/test/
+/build/
+/build_backup/
+/backup/
+/extracted/
+/disasm/
+/disasm_v35/
+/maptest/dumps/
+/maptest/route/
+/src/BlackHelm/out/
+__pycache__/
+*.pyc
+*.log
+*.obj
+*.exe
+*.dll
+*.lib
+*.exp
+*.bmp

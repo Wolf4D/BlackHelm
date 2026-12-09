@@ -1,0 +1,5 @@
+LIBRARY BlackHelm
+EXPORTS
+    BH_PortalBlock
+    BH_PortalBlockCount
+    BH_MipsTest

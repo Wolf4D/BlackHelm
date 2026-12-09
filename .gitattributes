@@ -1,0 +1,4 @@
+# FPSC engine files must keep CRLF (LF breaks the game)
+*.ini -text
+*.fpi -text
+*.fpm binary

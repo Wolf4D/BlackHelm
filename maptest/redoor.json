@@ -1,0 +1,8 @@
+[
+ {"op":"overlay_clear","layer":5,"x":3,"y":23,"seg":30},
+ {"op":"overlay","layer":5,"x":3,"y":23,"seg":30,"orient":3},
+ {"op":"overlay_clear","layer":5,"x":4,"y":23,"seg":32},
+ {"op":"overlay","layer":5,"x":4,"y":23,"seg":32,"orient":1},
+ {"op":"overlay_clear","layer":5,"x":2,"y":35,"seg":41},
+ {"op":"overlay","layer":5,"x":2,"y":35,"seg":41,"orient":0}
+]

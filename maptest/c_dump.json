@@ -1,0 +1,238 @@
+{
+    "cells": [
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LT",
+            "x": 4,
+            "y": 3
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "T",
+            "x": 5,
+            "y": 3
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "TR",
+            "x": 6,
+            "y": 3
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "L",
+            "x": 4,
+            "y": 4
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 4
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 1,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "R",
+            "x": 6,
+            "y": 4
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 3,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "LB",
+            "x": 4,
+            "y": 5
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 5,
+            "walls": "B",
+            "x": 5,
+            "y": 5
+        },
+        {
+            "ground": 0,
+            "l": 5,
+            "orient": 0,
+            "rot": 2,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 3,
+            "walls": "RB",
+            "x": 6,
+            "y": 5
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 3
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 3
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 3
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 4
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 4
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 4
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 4,
+            "y": 5
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 5,
+            "y": 5
+        },
+        {
+            "ground": 2,
+            "l": 6,
+            "orient": 0,
+            "rot": 0,
+            "seg": 1,
+            "symbol": 0,
+            "tile": 6,
+            "walls": "",
+            "x": 6,
+            "y": 5
+        }
+    ],
+    "entitybank": [
+    ],
+    "header": {
+        "layermax": 20,
+        "maxx": 40,
+        "maxy": 40,
+        "olaylistmax": 100
+    },
+    "overlays": [
+    ],
+    "segments": [
+        {
+            "found": true,
+            "i": 1,
+            "overlay": 0,
+            "path": "\\scifi\\rooms\\Armoury Low.fps"
+        }
+    ]
+}

@@ -1,0 +1,131 @@
+# 08. Notable findings
+
+Things in BIMA / FPS Creator / Slipgate that are not obvious and that cost time or changed a decision. Details and
+evidence are in the linked notes. New findings go at the end of their section.
+
+## Portals and doors
+
+### The BSP does not split along most doorways (2026-12-09)
+- **Fact (CloseContacts):**
+  - The map has 28 door entities. Altitude Editor sees 24 rooms and 31 openings between them, 14 of them doors (`AltitudeEditor-cli --dump-viszones`).
+  - The engine (F8 dump of the built level: 172 areas, 894 portal records) has an exact 100×100 portal in the doorway at only **7 doors**: 74, 210, 120, 26, 34, 186, and Door1 at the start. Two more doors have a coplanar portal wider than the doorway; the rest have none.
+- **Why:**
+  - A BSP split plane is taken only from polygons of segments that cut the BSP (`tportalblocker` ≠ 0).
+  - A door is an overlay segment with `tportalblocker = 0`, and the editor removes the room wall in that cell edge. So the doorway has no polygon of its own in its plane.
+  - The plane can only arrive as the continuation of a coplanar neighbouring wall, and only if the BSP picks that wall **before** other planes cut the wall line.
+  - Around the doors without a portal the space is already cut by perpendicular planes (door 16: planes along the corridor sides z=−2300 and z=−2400) and horizontal ones (the next storey's floor at y=600). The doorway piece of space has no polygon in the door plane, there is nothing to split on, and both sides of the door end up in **one area**.
+- **Consequence:** any portal-based door culling (portalblock v1/v2) only works where the BSP happened to make a doorway portal. In CloseContacts that is 7 of 28 doors.
+- **What does not help:**
+  - `visportalmode=2` on the door segment: the portal graph is byte-identical.
+  - `visportalmode=3`: the doorway becomes solid and the area is sealed. 03 and 04 have the details.
+- Tools: `AltitudeEditor-cli --dump-viszones`, `tools/editor_vs_engine_portals.py`, `tools/door_portals.py`. Details in 03.
+
+### A portal "occluder" is only as big as its doorway (2026-12-08)
+- portalblock v2 culls a portal only if the whole portal, seen from the eye, lies inside the closed door's rectangle (100×100).
+- In practice that is only the portal in the doorway itself. A room-sized portal behind a door projects far beyond the door rectangle.
+
+## Building the game
+
+### The level build depends on `[GAMEMAKE]`, and `setup.ini` does not have it (2026-12-09)
+- If you pass the game's `setup.ini` to the build as a template, the level is built with engine defaults: other lightmaps (253 instead of 158) and `universe.dbo` 10.9 MB instead of 19.2 MB.
+- In game this shows up as see-through perforated walls.
+- With the author's `level1.zip` the walls are fine. The author's real build settings are not on disk.
+
+### The install's CloseContacts is older than the one the author's game is built from (2026-12-09)
+- `levelbank\level1.zip` in `C:\Slipgate Build` was built on 2025-03-27.
+- `mapbank\Slipgate\Demo\CloseContacts.fpm` in the install has files dated 2025-03-07.
+- The geometry is byte-identical, but the entities (`map.ent`) differ.
+
+### The author's game is engine v3.4, the install is v3.5 (2026-12-08)
+- `Level.exe` in `C:\Slipgate Build` is BIMA v3.4 (13/01/2025); `FPSC-Game.exe` in the install is v3.5.
+- Of 40 overlay files only `_virtual.dat` (the engine program) and the stub differ. All 39 plugin DLLs, including `DBProBasic3DDebug.dll`, are identical.
+
+### A headless build needs administrator rights (2026-12-08)
+- `FPSC-Game.exe` has a requireAdministrator manifest, and about 1183 files in `entitybank` are readable only by admins.
+- Under RunAsInvoker the build fails with Runtime Error 8204. See 06.
+
+## Runtime
+
+### `setup.ini` must have CRLF line endings (2026-12-09)
+- With LF endings the game crashes at startup with `Runtime Error 118 ... at line 45375`.
+- Git Bash `sed -i` silently converts files to LF. Edit engine files only in a way that keeps `\r\n`.
+
+### Slipgate writes its state into `setup.ini` (2026-12-09)
+- The title page writes `Loading`/`LevelJump`, `setup_glow` writes `LevelHasStarted`, volume and gamma, and quitting through the menu writes `Closed=1`.
+- The game also writes its own entity `.bin` caches into `Files\entitybank`. Both are normal.
+
+### F9 in Slipgate is a quicksave that collides with the menu quit (2026-12-08)
+- `setuplevel.fpi`: F9 (scancode 67) goes to state 7, which ends in quitgame. That is why the game "crashed" on F9.
+- BlackHelm's debug keys moved to F7/F8. The quit in the install's `setuplevel.fpi` is fixed (a separate state 30).
+
+### The game renders on the integrated AMD, not on the RTX (2026-12-08)
+- Windows makes AMD Radeon 610M adapter 0, and the game (including dgVoodoo with `Adapters = all`) takes adapter 0.
+- The exe has no `NvOptimusEnablement` / `AmdPowerXpressRequestHighPerformance` exports. See 07.
+
+### dgVoodoo and the correct level data roughly double FPS at the start (2026-12-09)
+- At the CloseContacts start: 40–43 FPS (dgVoodoo + the author's level) against 23–28 (plain D3D9 + our build). Both on the AMD.
+
+## Map editor
+
+### The editor builds a room's ceiling from the cell above (2026-12-08)
+- The ceiling is a cell on layer l+1 with ground=2, tile 6, no walls, the same segment. What is drawn is its visroof part (offy −51).
+- A map without these cells has no ceilings. See 05.
+
+## Zone culling
+
+### Window openings can be found from the engine BSP alone (2026-12-09)
+- map.fpmb has no overlays, so windows are not in it. The engine universe has them.
+- Some windows have a portal on the wall line.
+- Other windows lie inside one BSP area: the area's box (area+0x00 min, +0x0c max) passes through the wall line.
+- These two rules find 68 open wall edges in CloseContacts. With them, the fpmb room model splits no editor zone. See 03, v3.
+
+### Door models with default.fpi stand in windows (2026-12-09)
+- In CloseContacts, the Corridor 2 Door 1/1a models (default_suspend.fpi) are decoration placed in window openings.
+- A door filter by name or model treats them as doors. Only doors that call portalblock should cut zones.
+
+## Test copies
+
+### The reference level needs the reference Files folder (2026-12-09)
+- test/cc_base took the author's level1.zip (2025-03-27), but its Files folder came from our older CC_Base build:
+  - 79 files were missing;
+  - about 25 scripts and entity profiles differed.
+- The exit switch in the lift room of the reference level is `Slipgate\wall furnitureubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so the engine silently skipped the entity: no switch, no way out. F7 (culling off) did not bring it back.
+- Fix: copy every missing or different file from `C:\Slipgate Build\Data\Level1\Files` (read only) into test/cc_base/Files. Old versions are in backup/cc_base_files_before_sync. Then add portalblock again to the 9 door scripts.
+- Rule: when you use the author's levelN.zip, take the Files folder from the same build.
+
+### Portals cull shown objects; hidden objects skip culling and still cost a world matrix each frame (2026-12-09)
+- **Fact (CloseContacts, start position):**
+  - The engine object list has 2577 objects (11 513 meshes). Only 422 are shown; 2155 are hidden with `hide object` (sObject+0x488 = 0, written only by `Hide`/`Show`).
+  - Every frame `DrawObject` (DBProBasic3DDebug+0x3F65) is called about 2270 times from the draw loops (+0x73D0, +0x75B9, +0x7AFB). About 2210 of those calls are hidden objects; about 60 are shown ones.
+  - So the portal and frustum culling does work: of 422 shown objects only ~60 reach `DrawObject`, and only 204 draw calls are made per frame. Hidden objects, though, are not culled at all and all of them go through `DrawObject`.
+- **Why it costs time:** `DrawObject` calls `CalcObjectWorld` (the full world-matrix rebuild with `D3DXMatrixRotation*`) **before** it checks the hide flag. That is ~0.8 ms per frame of matrices for objects that are never drawn.
+- **Fix:** `skiphidden=1` in `BlackHelm.ini` (`src/BlackHelm/Render.inc`) returns at once for hidden objects. Start position 14.0 → 13.2 ms per frame, 66 → 70 FPS (two A/B pairs, profiler off).
+  - This is safe because `Position`, `Rotate`, `Scale`, `Move`, `Turn*`, `Pitch*`, `Roll*`, `Point` and the world-matrix getters (`GetWorldMatrix`, `GetPositionData`) all call `CalcObjectWorld` themselves.
+- **Not waste:** animation (`UpdateObjectAnimation`) already runs only for drawn objects: ~61 objects, 0.6 ms per frame, ~1 of them off-screen.
+- **Still there:** the per-frame passes at +0x5961/+0x1E34 and +0x5A04 check dirty flags on all 11 513 meshes, ~1 ms per frame (cache misses). Skipping them needs knowledge of every writer of those flags.
+- Details and numbers are in 09.
+
+### The script writes 22 global constants into every effect every frame (2026-12-09)
+- **Fact (CloseContacts):** 5430 `SetEffectConstantV` calls per frame, 1.2 ms. The game script loops over all loaded effects (ids 1001…) and sets the same 22 light, fog and flash vectors in each, whether or not they changed. Each call looks the parameter up by name twice.
+- **Fix:** `effcache=1` (default) skips a call when the value for that effect and name is unchanged since the last call; a changed value takes the original path. ~5350 of 5430 calls are skipped; 12.86 → 12.22 ms per frame.
+
+### Draw calls are expensive in the engine, not in the device (2026-12-09)
+- At the start position, 204 draws per frame: 105 object meshes, 88 static level pieces, 11 sprites.
+- All device calls together (~9700 state calls, half of them redundant, plus the draws) take ~1.7 ms. The engine's own work per draw (effect Begin/BeginPass/End, matrices, checks) is roughly 20 µs per draw.
+- So frame time grows with the number of draws: 200 → 500 draws gives 13 → 25 ms. A redundant-state filter would save only ~0.3 ms; the lever is fewer draws or less engine work per draw. Options are in 09.
+
+### Level geometry cannot be batched by material: almost every piece has its own lightmap (2026-12-09)
+- **Fact (CloseContacts, heavy view at 1532, 659, −3219):** 441 draws, 316 of them static level geometry. Those 316 draws use 283 distinct (tex0, tex1, tex2, shaders) combinations, while the whole frame has only 37 distinct base textures. The difference is the lightmaps (~158 on the level).
+- **Consequence:** merging static draws by material would save ~30 draws. Real batching first needs lightmap atlases (repack lightmaps, rewrite the second UV set of the static geometry at load).
+- **Also:** rendering alone at that view costs 16–17.5 ms (55–59 FPS, `benchcam`). The player measured 22–27 ms there, so 6–10 ms of the dips is game logic near the player, not rendering. Details in 09.
+
+### BIMA post-processing draws the level twice; the second pass is thrown away (2026-12-09)
+- **Fact:** camera 0 renders the scene into a 1920×1080 image for post-processing. Camera 3 then renders into the back buffer: the level and objects again (~100 draws in a heavy view), the bloom chain, and finally a full-screen opaque composite without depth test, which overwrites everything camera 3 drew before it.
+- **Fix:** `skippostuniverse=1` skips the static universe for camera 3 when it was already rendered into a back-buffer-sized target in the same frame. Heavy view 441 → 348 draws, 15.4 → 13.8 ms.
+- **Also:** the engine's "animation" step visits every visible shown object (140–190 per frame), but almost all of them cost 2–5 µs; the real cost is 2–3 objects (the player's weapon, an animated character), ~0.85 ms.
+
+## Measuring
+
+### The sampling profiler itself slows the game by up to 2x (2026-12-09)
+- With `profile=1` the main thread is suspended every 1 ms while its stack is walked. After the stack-scan attribution was added, this halved the frame rate (62 → 29 FPS); with the region cache it still costs ~5 ms per frame.
+- Compare FPS only with `profile=0`. Use the profiler for shares, not for absolute times.

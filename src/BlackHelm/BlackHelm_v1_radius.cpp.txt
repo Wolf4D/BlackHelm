@@ -1,0 +1,372 @@
+// BlackHelm.dll - runtime extension for BIMA (FPS Creator / Black Ice Mod Advanced) engine.
+//
+// Feature 1: portalblock - closed doors block static portals.
+//   FPI:  portalblock=1   -> block portals near this entity (default radius 60 units)
+//         portalblock=N   -> N>=2: radius N units
+//         portalblock=0   -> unblock
+//   The engine (patched by tools/patch_portalblock.py) calls
+//   BH_PortalBlock(e, x, y, z, value) via DBPro "call dll".
+//
+// Hooks in DBProBasic3DDebug.dll (md5 50bcbb4e482d71b0f9cbc323a5badfc1, same in BIMA v3.4 and v3.5):
+//   RVA 0x3f207  call PortalBoxInFrustum   (portal traversal #1, all depths)
+//   RVA 0x427dc  call PortalBoxInFrustum   (portal traversal #2, depth > 0)
+//   RVA 0x427a8  cmp [ebp+18h],0 / jbe     (portal traversal #2, depth 0 skips the box test)
+//   Portal struct: +0x24 centre xyz, +0x30 half-size xyz (floats).
+//
+// Settings: BlackHelm.ini next to the exe (optional)
+//   [BlackHelm]
+//   log=1          write BlackHelm.log
+//   debugkey=1     F9 toggles portal blocking on/off (A/B testing)
+
+#include <windows.h>
+#include <stdio.h>
+#include <math.h>
+
+static const char* kTargetDll = "DBProBasic3DDebug.dll";
+static const DWORD RVA_BOXTEST = 0x2097e;
+static const DWORD RVA_CALL1 = 0x3f207;
+static const DWORD RVA_CALL2 = 0x427dc;
+static const DWORD RVA_DEPTH0 = 0x427a8;   // 83 7D 18 00 76 55
+static const DWORD RVA_DEPTH_POS = 0x427ae; // continue with box test
+static const DWORD RVA_SKIP = 0x428cb;      // skip this portal
+static const DWORD RVA_ACCEPT0 = 0x42803;   // depth 0: accept portal (original jbe target)
+
+typedef bool(__cdecl* BoxTestFn)(DWORD, float, float, float, float, float, float);
+
+static BoxTestFn g_origBoxTest = 0;
+static DWORD g_addrDepthPos = 0, g_addrSkip = 0, g_addrAccept0 = 0;
+static bool g_hooked = false;
+static bool g_enabled = true;
+static bool g_log = false;
+static bool g_debugKey = false;
+static char g_dir[MAX_PATH];
+static BYTE g_saved1[5], g_saved2[5], g_saved3[6];
+
+struct Blocker { int e; float x, y, z, r; bool used; bool reported; };
+static const int kMaxBlockers = 256;
+static Blocker g_blk[kMaxBlockers];
+static int g_blkCount = 0; // number of used entries (for fast exit)
+static CRITICAL_SECTION g_cs;
+
+static void Log(const char* fmt, ...)
+{
+    if (!g_log) return;
+    char path[MAX_PATH];
+    _snprintf(path, MAX_PATH, "%sBlackHelm.log", g_dir);
+    FILE* f = fopen(path, "a");
+    if (!f) return;
+    SYSTEMTIME t; GetLocalTime(&t);
+    fprintf(f, "%02d:%02d:%02d.%03d ", t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    va_list a; va_start(a, fmt); vfprintf(f, fmt, a); va_end(a);
+    fputc('\n', f);
+    fclose(f);
+}
+
+static BYTE* g_base = 0;
+static const DWORD RVA_UNIVERSE_PTR = 0xbbc24; // CUniverse* global (see BuildNodeTreePortals)
+
+// F10: dump the whole area/portal graph of the static universe to BlackHelm_universe.txt
+// Layout (reverse-engineered, MSVC vector: begin at +0x0C, end at +0x10 of the vector object):
+//   universe+0x1b4 : vector<Area*>     area+0x70 : vector<Portal*>
+//   portal+0x00 : target area index, +0x24 centre xyz, +0x30 half-size xyz, +0x3c..+0x6b four corners
+static int DumpUniverseImpl(FILE* f)
+{
+    BYTE* u = *(BYTE**)(g_base + RVA_UNIVERSE_PTR);
+    if (!u) { fprintf(f, "universe pointer is NULL\n"); return 0; }
+    BYTE** ab = *(BYTE***)(u + 0x1b4 + 0x0c);
+    BYTE** ae = *(BYTE***)(u + 0x1b4 + 0x10);
+    int na = (int)(ae - ab);
+    fprintf(f, "universe=%p areas=%d\n", u, na);
+    if (na < 0 || na > 100000) return 0;
+    int total = 0;
+    for (int i = 0; i < na; i++)
+    {
+        BYTE* a = ab[i];
+        if (!a) { fprintf(f, "area %d NULL\n", i); continue; }
+        BYTE** pb = *(BYTE***)(a + 0x70 + 0x0c);
+        BYTE** pe = *(BYTE***)(a + 0x70 + 0x10);
+        int np = (int)(pe - pb);
+        fprintf(f, "area %d portals=%d (count field %d)\n", i, np, *(int*)(a + 0x6c));
+        for (int k = 0; k < np && k < 1000; k++)
+        {
+            BYTE* p = pb[k];
+            if (!p) continue;
+            float* c = (float*)(p + 0x24); float* h = (float*)(p + 0x30);
+            float* q = (float*)(p + 0x3c);
+            fprintf(f, "  P -> area %d  c=(%.1f %.1f %.1f) h=(%.1f %.1f %.1f)  corners=(%.0f %.0f %.0f)(%.0f %.0f %.0f)(%.0f %.0f %.0f)(%.0f %.0f %.0f)\n",
+                *(int*)p, c[0], c[1], c[2], h[0], h[1], h[2],
+                q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11]);
+            total++;
+        }
+    }
+    return total;
+}
+
+static void DumpUniverse()
+{
+    char path[MAX_PATH]; _snprintf(path, MAX_PATH, "%sBlackHelm_universe.txt", g_dir);
+    FILE* f = fopen(path, "w");
+    if (!f) return;
+    int n = -1;
+    __try { n = DumpUniverseImpl(f); }
+    __except (EXCEPTION_EXECUTE_HANDLER) { fprintf(f, "EXCEPTION while walking universe (wrong offsets?)\n"); }
+    fclose(f);
+    Log("F10: universe dumped, portals=%d", n);
+}
+
+static void PollDebugKey()
+{
+    if (!g_debugKey) return;
+    static bool down = false, down10 = false;
+    bool now = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    if (now && !down) { g_enabled = !g_enabled; Log("F9: portal blocking %s", g_enabled ? "ON" : "OFF"); }
+    down = now;
+    bool now10 = (GetAsyncKeyState(VK_F10) & 0x8000) != 0;
+    if (now10 && !down10) DumpUniverse();
+    down10 = now10;
+}
+
+// true if the portal (centre c, half-size h) is covered by a blocker
+static bool IsBlocked(float cx, float cy, float cz, float hx, float hy, float hz)
+{
+    if (g_blkCount == 0 || !g_enabled) return false;
+    for (int i = 0; i < kMaxBlockers; i++)
+    {
+        Blocker& b = g_blk[i];
+        if (!b.used) continue;
+        float dx = cx - b.x, dz = cz - b.z;
+        if (dx * dx + dz * dz > b.r * b.r) continue;
+        // vertical: door base must be within the portal's vertical span (with margin r)
+        if (b.y < cy - hy - b.r || b.y > cy + hy + b.r) continue;
+        if (!b.reported)
+        {
+            b.reported = true;
+            Log("blocker e=%d first hit: portal c=(%.1f %.1f %.1f) h=(%.1f %.1f %.1f) dist=%.1f",
+                b.e, cx, cy, cz, hx, hy, hz, sqrtf(dx * dx + dz * dz));
+        }
+        return true;
+    }
+    return false;
+}
+
+// statistics: every 1 s with debugkey=1, else every 5 s (log=1)
+// FPS = DBPro "screen fps()" (DBProSetupDebug.dll), polys = "statistic(1)" (polygons drawn, Basic3D)
+typedef int(__cdecl* IntFn0)();
+typedef int(__cdecl* IntFn1)(int);
+static IntFn0 g_getFps = 0;
+static IntFn1 g_getStat = 0;
+static volatile LONG g_statTests = 0, g_statBlocked = 0, g_statDepth0 = 0;
+static DWORD g_statTick = 0;
+
+static BOOL CALLBACK FindMainWnd(HWND w, LPARAM lp)
+{
+    DWORD pid = 0; GetWindowThreadProcessId(w, &pid);
+    if (pid == GetCurrentProcessId() && IsWindowVisible(w) && GetWindow(w, GW_OWNER) == NULL) { *(HWND*)lp = w; return FALSE; }
+    return TRUE;
+}
+static void ShowInTitle(int fps, int polys)
+{
+    static HWND wnd = 0;
+    if (!wnd || !IsWindow(wnd)) { wnd = 0; EnumWindows(FindMainWnd, (LPARAM)&wnd); }
+    if (!wnd) return;
+    char t[160];
+    _snprintf(t, sizeof(t), "FPS %d | polys %d | portalblock %s (F9)", fps, polys, g_enabled ? "ON" : "OFF");
+    SetWindowTextA(wnd, t); // SendMessage-based; called from the game's own thread
+}
+static void Stat(bool blocked, bool depth0)
+{
+    if (!g_log) return;
+    g_statTests++; if (blocked) g_statBlocked++; if (depth0) g_statDepth0++;
+    DWORD now = GetTickCount();
+    if (g_statTick == 0) g_statTick = now;
+    DWORD period = g_debugKey ? 1000 : 5000;
+    if (now - g_statTick >= period)
+    {
+        int fps = g_getFps ? g_getFps() : -1;
+        int polys = g_getStat ? g_getStat(1) : -1;
+        Log("stats: FPS=%d polys=%d | portal tests=%ld (depth0=%ld) blocked=%ld | blockers=%d blocking=%s",
+            fps, polys, g_statTests, g_statDepth0, g_statBlocked, g_blkCount, g_enabled ? "ON" : "OFF");
+        if (g_debugKey) ShowInTitle(fps, polys);
+        g_statTests = g_statBlocked = g_statDepth0 = 0; g_statTick = now;
+    }
+}
+
+// debug: remember unique portal boxes seen (dumped to BlackHelm_portals.txt)
+struct PBox { float c[3], h[3]; };
+static PBox g_seen[4096]; static int g_seenN = 0; static DWORD g_seenDump = 0;
+static void RememberPortal(float cx, float cy, float cz, float hx, float hy, float hz)
+{
+    if (!g_debugKey) return;
+    for (int i = 0; i < g_seenN; i++)
+        if (g_seen[i].c[0] == cx && g_seen[i].c[1] == cy && g_seen[i].c[2] == cz) return;
+    if (g_seenN < 4096) { PBox& p = g_seen[g_seenN++]; p.c[0] = cx; p.c[1] = cy; p.c[2] = cz; p.h[0] = hx; p.h[1] = hy; p.h[2] = hz; }
+    DWORD now = GetTickCount();
+    if (now - g_seenDump > 3000)
+    {
+        g_seenDump = now;
+        char path[MAX_PATH]; _snprintf(path, MAX_PATH, "%sBlackHelm_portals.txt", g_dir);
+        FILE* f = fopen(path, "w");
+        if (f) { for (int i = 0; i < g_seenN; i++) fprintf(f, "%.1f %.1f %.1f  %.1f %.1f %.1f\n", g_seen[i].c[0], g_seen[i].c[1], g_seen[i].c[2], g_seen[i].h[0], g_seen[i].h[1], g_seen[i].h[2]); fclose(f); }
+    }
+}
+
+extern "C" bool __cdecl HookBoxTest(DWORD depth, float cx, float cy, float cz, float hx, float hy, float hz)
+{
+    PollDebugKey();
+    RememberPortal(cx, cy, cz, hx, hy, hz);
+    bool b = IsBlocked(cx, cy, cz, hx, hy, hz);
+    Stat(b, false);
+    if (b) return false;
+    return g_origBoxTest(depth, cx, cy, cz, hx, hy, hz);
+}
+
+extern "C" int __cdecl IsPortalStructBlocked(const BYTE* portal)
+{
+    PollDebugKey();
+    const float* c = (const float*)(portal + 0x24);
+    const float* h = (const float*)(portal + 0x30);
+    bool b = IsBlocked(c[0], c[1], c[2], h[0], h[1], h[2]);
+    Stat(b, true);
+    return b ? 1 : 0;
+}
+
+// replaces: cmp dword ptr [ebp+18h],0 / jbe accept0   (ebx = portal struct)
+extern "C" __declspec(naked) void Depth0Stub()
+{
+    __asm {
+        cmp dword ptr [ebp + 18h], 0
+        ja depth_pos
+        pushad
+        push ebx
+        call IsPortalStructBlocked
+        add esp, 4
+        test eax, eax
+        popad
+        jnz skip
+        jmp dword ptr [g_addrAccept0]
+    skip:
+        jmp dword ptr [g_addrSkip]
+    depth_pos:
+        jmp dword ptr [g_addrDepthPos]
+    }
+}
+
+static bool WriteCode(BYTE* at, const void* bytes, size_t n)
+{
+    DWORD old;
+    if (!VirtualProtect(at, n, PAGE_EXECUTE_READWRITE, &old)) return false;
+    memcpy(at, bytes, n);
+    VirtualProtect(at, n, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, n);
+    return true;
+}
+
+static bool IsCallTo(BYTE* at, BYTE* target)
+{
+    return at[0] == 0xE8 && at + 5 + *(int*)(at + 1) == target;
+}
+
+static void InstallHooks()
+{
+    HMODULE m = GetModuleHandleA(kTargetDll);
+    if (!m) { Log("ERROR: %s not loaded, hooks not installed", kTargetDll); return; }
+    g_base = (BYTE*)m;
+    BYTE* box = g_base + RVA_BOXTEST;
+    BYTE* c1 = g_base + RVA_CALL1;
+    BYTE* c2 = g_base + RVA_CALL2;
+    BYTE* d0 = g_base + RVA_DEPTH0;
+    static const BYTE d0expect[6] = { 0x83, 0x7D, 0x18, 0x00, 0x76, 0x55 };
+    if (!IsCallTo(c1, box) || !IsCallTo(c2, box) || memcmp(d0, d0expect, 6) != 0)
+    {
+        Log("ERROR: %s at %p has unexpected code (different version?) - hooks not installed", kTargetDll, m);
+        return;
+    }
+    g_origBoxTest = (BoxTestFn)box;
+    g_getStat = (IntFn1)GetProcAddress(m, "?GetStatistic@@YAHH@Z");
+    HMODULE setup = GetModuleHandleA("DBProSetupDebug.dll");
+    if (setup) g_getFps = (IntFn0)GetProcAddress(setup, "?GetDisplayFPS@@YAHXZ");
+    Log("counters: fps=%s polys=%s", g_getFps ? "ok" : "n/a", g_getStat ? "ok" : "n/a");
+    g_addrDepthPos = (DWORD)(g_base + RVA_DEPTH_POS);
+    g_addrSkip = (DWORD)(g_base + RVA_SKIP);
+    g_addrAccept0 = (DWORD)(g_base + RVA_ACCEPT0);
+    memcpy(g_saved1, c1, 5); memcpy(g_saved2, c2, 5); memcpy(g_saved3, d0, 6);
+
+    BYTE p[6];
+    p[0] = 0xE8; *(int*)(p + 1) = (int)((BYTE*)HookBoxTest - (c1 + 5)); WriteCode(c1, p, 5);
+    p[0] = 0xE8; *(int*)(p + 1) = (int)((BYTE*)HookBoxTest - (c2 + 5)); WriteCode(c2, p, 5);
+    p[0] = 0xE9; *(int*)(p + 1) = (int)((BYTE*)Depth0Stub - (d0 + 5)); p[5] = 0x90; WriteCode(d0, p, 6);
+    g_hooked = true;
+    Log("hooks installed in %s at %p", kTargetDll, m);
+}
+
+static void RemoveHooks()
+{
+    if (!g_hooked) return;
+    WriteCode(g_base + RVA_CALL1, g_saved1, 5);
+    WriteCode(g_base + RVA_CALL2, g_saved2, 5);
+    WriteCode(g_base + RVA_DEPTH0, g_saved3, 6);
+    g_hooked = false;
+}
+
+static float AsFloat(DWORD v) { float f; memcpy(&f, &v, 4); return f; }
+
+// Called from engine: e, entity x/y/z (float bits), FPI value (float bits)
+extern "C" __declspec(dllexport) void __cdecl BH_PortalBlock(DWORD e, DWORD xb, DWORD yb, DWORD zb, DWORD vb)
+{
+    float x = AsFloat(xb), y = AsFloat(yb), z = AsFloat(zb), v = AsFloat(vb);
+    EnterCriticalSection(&g_cs);
+    int slot = -1, freeSlot = -1;
+    for (int i = 0; i < kMaxBlockers; i++)
+    {
+        if (g_blk[i].used && g_blk[i].e == (int)e) { slot = i; break; }
+        if (!g_blk[i].used && freeSlot < 0) freeSlot = i;
+    }
+    if (v > 0.5f)
+    {
+        float r = (v >= 2.0f) ? v : 60.0f;
+        if (slot >= 0 && g_blk[slot].x == x && g_blk[slot].y == y && g_blk[slot].z == z && g_blk[slot].r == r)
+        {
+            LeaveCriticalSection(&g_cs); // unchanged: allow calling every frame from a "closed" state
+            return;
+        }
+        if (slot < 0) slot = freeSlot;
+        if (slot >= 0)
+        {
+            if (!g_blk[slot].used) g_blkCount++;
+            Blocker& b = g_blk[slot];
+            b.e = (int)e; b.x = x; b.y = y; b.z = z; b.r = r; b.used = true; b.reported = false;
+            Log("portalblock ON  e=%d pos=(%.1f %.1f %.1f) r=%.1f%s", (int)e, x, y, z, b.r, g_hooked ? "" : " (hooks NOT active)");
+        }
+        else Log("portalblock: too many blockers");
+    }
+    else if (slot >= 0)
+    {
+        g_blk[slot].used = false; g_blkCount--;
+        Log("portalblock OFF e=%d", (int)e);
+    }
+    LeaveCriticalSection(&g_cs);
+}
+
+// Diagnostic export: number of active blockers
+extern "C" __declspec(dllexport) DWORD __cdecl BH_PortalBlockCount() { return (DWORD)g_blkCount; }
+
+BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
+{
+    if (reason == DLL_PROCESS_ATTACH)
+    {
+        DisableThreadLibraryCalls(h);
+        InitializeCriticalSection(&g_cs);
+        GetModuleFileNameA(NULL, g_dir, MAX_PATH);
+        char* s = strrchr(g_dir, '\\'); if (s) s[1] = 0; else g_dir[0] = 0;
+        char ini[MAX_PATH]; _snprintf(ini, MAX_PATH, "%sBlackHelm.ini", g_dir);
+        g_log = GetPrivateProfileIntA("BlackHelm", "log", 1, ini) != 0;
+        g_debugKey = GetPrivateProfileIntA("BlackHelm", "debugkey", 0, ini) != 0;
+        Log("BlackHelm.dll loaded (log=%d debugkey=%d)", g_log, g_debugKey);
+        InstallHooks();
+    }
+    else if (reason == DLL_PROCESS_DETACH)
+    {
+        if (reserved == NULL) RemoveHooks(); // FreeLibrary: restore original code
+    }
+    return TRUE;
+}
