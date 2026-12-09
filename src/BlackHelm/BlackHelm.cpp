@@ -502,6 +502,7 @@ static void InstallHooks()
     DiagInstall();
     TexInstall();
     LoadIoInstall();
+    UrInstall(g_base);
     RenderInstall(g_base);
     BYTE* box = g_base + RVA_BOXTEST;
     BYTE* c1 = g_base + RVA_CALL1;
@@ -685,7 +686,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_buildMips = GetPrivateProfileIntA("BlackHelm", "buildmips", 1, ini);
         g_fileStats = GetPrivateProfileIntA("BlackHelm", "filestats", 0, ini);
         g_fxCache = GetPrivateProfileIntA("BlackHelm", "fxcache", 1, ini);
-        g_infoCache = GetPrivateProfileIntA("BlackHelm", "infocache", 1, ini);
+        g_infoCache = GetPrivateProfileIntA("BlackHelm", "infocache", 1, ini); g_urOn = GetPrivateProfileIntA("BlackHelm", "uniread", 1, ini);
         g_skipHidden = GetPrivateProfileIntA("BlackHelm", "skiphidden", 1, ini);
         g_effCache = GetPrivateProfileIntA("BlackHelm", "effcache", 1, ini);
         g_animOnce = GetPrivateProfileIntA("BlackHelm", "animonce", 1, ini);
@@ -697,7 +698,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
           g_benchOn = sscanf(b, "%f,%f,%f,%f", &g_bench[0], &g_bench[1], &g_bench[2], &g_bench[3]) >= 3; }
         g_existCacheMs = GetPrivateProfileIntA("BlackHelm", "existcache", 0, ini);
         if (strstr(GetCommandLineA(), " -b"))   // standalone build: the engine builds the level (lightmapper writes textures) - no runtime caches or shortcuts here
-        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_infoCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; }
+        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_infoCache = 0; g_urOn = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; }
         Log("BlackHelm.dll loaded (log=%d debugkey=%d togglekey=0x%X dumpkey=0x%X zones=%d dedupe=%d)", g_log, g_debugKey, g_toggleKey, g_dumpKey, g_zones, g_dedupe);
         if (g_log) AddVectoredExceptionHandler(1, VehLog);
         { char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, MAX_PATH); _strlwr(exe); if (strstr(exe, "rundll32")) return TRUE; }   // tool entry points (BH_MipsTest): no game hooks
