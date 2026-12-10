@@ -324,3 +324,42 @@ Measured from outside (a watcher polls `%TEMP%\dbpdataN` and the process module 
 - Call log (`levelzip=2`): the script opens the block (`OpenFileBlock` with key), extracts 187 files one by one into `levelbank\testlevel\` and closes it. It deletes nothing in testlevel itself (the 199 `delete file` calls during loading are entity caches `entitybank\...\*.bin`, a separate cost).
 - **levelzip=1** (default, `LevelZip.inc`): hooks on the EnhancementsFREE exports `OpenFileBlock` / `ExtractFileFromBlock` / `CloseFileBlock` (they are incremental-link `jmp` thunks, the jump target is redirected; DBPro commands, not kernel calls). After an unpack, `testlevel\bh_levelzip.txt` records the archive (full path, size, write time) and the size and write time of every extracted file. On the next start a file is skipped only if the archive is the same and the file on disk still has exactly that size and time; anything missing or changed is unpacked again, and another or rebuilt archive unpacks fully. Off in build mode.
 - Result: extraction 945 ms -> 9 ms; load (two pairs) 10.5/10.5 -> 9.7/9.4 s; shots identical within noise. Checked: deleting universe.dbu and a lightmap and appending to map.way -> exactly those 3 files unpacked again; changing the zip's date -> all 187 unpacked.
+
+## Entity .bin caches (2026-12-10, test\cc_lm2)
+- During loading the script deletes all 199 `Files\entitybank\...\*.bin` (DBPro `delete file`) and writes them again within the same 2.4 s (entity bank load, 1.2-3.5 s after BlackHelm.dll loads): every .bin is created anew each launch.
+- A .bin is the parsed entity profile (.fpe fields saved as binary: `version`, desc, numbers), 0.2 MB in total, 850 bytes on average. Since it is deleted before it could be read, the cache never saves anything in the game: the .fpe text is parsed every time.
+- The file work itself is cheap: deleting and writing the 199 files again takes 75 ms. The possible gain is in skipping the .fpe parsing (DBPro string commands), which needs a patch of the compiled script's logic; its share of the 2.4 s is measured below.
+- **Where the entity-bank time goes** (profiler with 1 s reports, the two seconds fully inside the window; shares of samples, the profiler slows the game roughly 2x, so times are scaled to the 2.4 s window without it):
+  | Part | Share | ~Time |
+  |---|---|---|
+  | loading entity resources: models `Load`, textures `LoadEx`, effects `LoadEffectEx`, `FileExist`/`GetImageFileExist` | ~50% | ~1.2 s |
+  | parsing .fpe text: `Lower` 13-15%, `Left`, `Mid`, `Str`, string assign/free/concat, `ReadString`, arrays | ~28% | ~0.65 s |
+  | writing the .bin: `DeleteFileA`, `OpenToWrite`, `WriteString`, `WriteLong`, `WriteMemblock`, `CloseFile` | ~9% | ~0.2 s |
+  | loading screen (`Paste`) | 3-6% | ~0.1 s |
+- Reading the .bin instead of parsing would save at most ~0.85 s minus the cost of reading it, and needs a patch of the compiled script.
+- **`Lower` is the single biggest piece** and is used in play too (6.2% of a 30 s run of loading plus standing in the level). Inside it (`profilefocus=DBProTextDebug.dll:?Lower@@YAKKK@Z`): almost all time is the statically linked C runtime's per-character lower-casing in DBProTextDebug (+0x3920..0x4150, locale-aware) and string allocation in dbprocore. A plain ASCII lower-case would make it several times cheaper without touching the script.
+
+## Whole load after uniread + levelzip (2026-12-10, test\cc_lm2, profiler 1 s reports)
+Load 9.5 s without the profiler (14.8 s with it). Shares of all samples by the DBPro command the program was inside; ~time = share x 9.5 s:
+| Command | Share | ~Time | What |
+|---|---|---|---|
+| `Load` (Basic3D) | 20% | ~1.9 s | entity models; most of the last 4 s |
+| `LoadNodeTreeObjects` (GameFX) | 16% | ~1.5 s | building the level's static geometry; 2 s at 100% |
+| `Lower` | 11% | ~1.1 s | spread over the whole load, up to 20% in the model phase |
+| `Left`, `Mid`, `ReadString`, string assign/concat/free | ~6% | ~0.6 s | script text work |
+| `LoadEx` (textures) | 6% | ~0.6 s | |
+| `LoadSound` | 6% | ~0.55 s | |
+| `LoadEffectEx` | 6% | ~0.55 s | |
+| `FileExist` + `GetImageFileExist` | 7% | ~0.65 s | ~3000 checks/s while loading |
+| `SetObjectEffectCore` + `SetObjectEffect` + `CloneShared` | 7% | ~0.7 s | one second at 63% |
+| `Paste` | 2.6% | ~0.25 s | loading screen |
+Not measured yet: which model files `Load` reads (format, ms each) and what inside `LoadNodeTreeObjects` costs now.
+
+## Entity models (`load object`) (2026-12-10, test\cc_lm2)
+- `modellog=1` (diag, `ModelLog.inc`): times every Basic3D `Load` (three overloads; trampolines over the 9-byte prologue), outermost calls only, with the d3dx texture and effect time inside each (texture time needs `texlog=1`). Report at the first frame.
+- All 588 models are already binary `.dbo` (426 MB of files), so there is no text model format to convert. Time does not follow file size: 15-17 MB zombies load in 12-28 ms, a 13 KB weapon `vweap.dbo` in ~300 ms.
+- The three slow weapon models (xixse2 and crowbar1 `vweap.dbo`, g22_flak `HUD.dbo`, ~300 ms each, ~0.9 s) spend it in textures: their JPG textures (e.g. `Hand_D.JPG` 1024x1024) are loaded with `D3DXLoadSurfaceFromFileA` into every mip level separately, and each call decodes the JPG again (25-47 ms). 52 such loads of 22 files.
+- **surfcache=1** (default, `TexLoad.inc`): the first load of a non-DDS file also decodes it exactly (filter NONE, no key) into a system-memory surface of the file's size; that and every later load of the file is `D3DXLoadSurfaceFromSurface` from it with the caller's rectangles, filter and key. Key: normalized path + size + write time; released 120 frames after the last surface load; at most 160 MB (15.9 MB here). `surfcheck=N` repeats the first N loads the original way and compares the destination byte for byte: 52 of 52 identical.
+- A second level (keeping the finished pixels per destination) was tried and dropped: the repeats go to mip levels of different sizes, no two loads had the same destination.
+- Result: model loading 1.88/1.98 -> 1.44/1.44 s; whole load (two pairs) 9.7/9.4 -> 9.1/9.2 s; shots identical within noise. Off in build mode.
+- Left: ~580 small models at ~2 ms each (~1.2 s), the weapon models still ~150 ms each (first decode and mip filtering), `universephy.dbo` 63-564 ms (varies between runs).

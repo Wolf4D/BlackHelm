@@ -103,7 +103,7 @@
 
 ## 4. Загрузка уровня
 
-- Время CloseContacts: 31,6 с исходно → ~9,5 с сейчас
+- Время CloseContacts: 31,6 с исходно → ~9,1 с сейчас
 - Каждый запуск скрипт распаковывает `levelbank\levelN.zip` (блок файлов EnhancementsFREE, `ExtractFileFromBlock`) в
   `levelbank	estlevel`: 187 файлов, 118 МБ, ~1 с (исправлено `levelzip`). При загрузке также удаляются 199 кэшей
   сущностей `entitybank\*.bin`.
@@ -149,6 +149,8 @@ DLL (x86, MSVC 2022, `src/BlackHelm`, сборка `build.bat`) грузится
 | `infocache` | 1 | ответы `D3DXGetImageInfoFromFileA` из памяти; отказы — только на время загрузки: 0,53 → 0,12 с |
 | `uniread` | 1 | загрузчик `universe.dbu` (Basic3D +0x40B40) читает файл одним вызовом вместо 349 000 чтений по 4–12 байт: −0,4 с; патч трёх инструкций этой функции, а не перехват ReadFile |
 | `levelzip` | 1 | `levelN.zip` не распаковывается в `testlevel` заново, если архив тот же и файлы не тронуты (отметка `bh_levelzip.txt`): −1 с; `2` — только лог вызовов |
+| `surfcache` | 1 | картинка не-DDS, которую движок грузит в поверхность (`D3DXLoadSurfaceFromFileA`, JPG моделей оружия по мип-уровням), декодируется один раз: −0,4 с; `surfcheck=N` — побайтная сверка первых N |
+| `modellog` | 0 | диагностика: время каждой `load object` и текстур внутри |
 | `buildmips` | 1 | при сборке игры DDS без мипов получают полную цепочку (перехват `CopyFileA` в `DBProFileDebug`) |
 | `profile`, `profilesec`, `profilems`, `profilefocus` | 0, 3, 1, — | семплирующий профайлер главного потока; `profilefocus=Module.dll:export` — разбивка внутри одной команды |
 | `diag`, `fxlog`, `texlog`, `filestats` | 0 | диагностика |
@@ -177,7 +179,7 @@ DLL (x86, MSVC 2022, `src/BlackHelm`, сборка `build.bat`) грузится
 ## 7. Где что лежит
 
 - `src/BlackHelm/` — DLL: `BlackHelm.cpp` (ядро, перехват порталов, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
-  `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `BuildMips.inc`,
+  `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
   `FileStats.inc`; `test/` — офлайн-тест окклюдера.
 - `tools/` — разбор и пересборка exe, патч `portalblock`, сборка без редактора, подготовка тестовых копий, анализ порталов и комнат.
 - `notes/` — разборы по темам (01 порталы, 02 переход уровней, 03 portalblock и зоны, 04 тестовый уровень, 05 карты,

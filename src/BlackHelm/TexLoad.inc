@@ -16,7 +16,7 @@ typedef HRESULT (WINAPI* PSaveTex)(LPCSTR, DWORD, void*, const void*);
 static PSaveTex g_saveTex; static char g_tdDir[MAX_PATH]; static bool g_tdReady;
 static LONG g_tdHits, g_tdWrites, g_tdWriteFail; static double g_tdHitMs, g_tdWriteMs;
 static void TexNorm(LPCSTR in, char* out);
-static void LoadIoReport(); static void LoadIoFrame();
+static void LoadIoReport(); static void LoadIoFrame(); static void ModelLogReport();
 static bool TexDiskKey(LPCSTR file, UINT w, UINT h, UINT mips, DWORD fmt, DWORD pool, DWORD filt, DWORD mfilt, char* dds, char* inf)
 {
     WIN32_FILE_ATTRIBUTE_DATA fa;
@@ -278,30 +278,117 @@ static HRESULT WINAPI TexMemHook(void* dev, const void* src, UINT sz, UINT w, UI
     TexNote(0, TexMs(t0), (TexInfo*)info, fmt, (int)mips, filt, mfilt);
     return hr;
 }
-static HRESULT WINAPI SurfFileHook(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck, void* info)
+// ---- surfcache=1: D3DXLoadSurfaceFromFileA of the same image file is decoded once ----
+// Weapon models load their JPG textures through D3DXLoadSurfaceFromFileA again and again (Hand_D.JPG 1024x1024,
+// 25-47 ms per decode, 208 loads, ~1.1 s for CloseContacts). The first load of a non-DDS file also decodes it, exactly
+// (filter NONE, no color key), into a system-memory surface of the file's own size and format; this and every later
+// load of that file is D3DXLoadSurfaceFromSurface from it with the caller's rectangles, filter and color key, which is
+// what LoadSurfaceFromFile does after decoding. (A cache of the finished pixels was tried and dropped: the repeats go to
+// mip levels of different sizes, so no two loads had the same destination.) Key: normalized path + file size + write time. Dropped 120 frames
+// after the last surface load; at most 160 MB kept. surfcheck=N: the first N cached loads are also done the original
+// way and compared byte for byte (if the destination can be locked).
+static int g_surfCache = 1, g_surfCheck = 0;
+typedef HRESULT (WINAPI* PSurfSurf)(void*, const void*, const RECT*, void*, const void*, const RECT*, DWORD, DWORD);
+static PSurfSurf g_surfFromSurf;
+struct SurfE { DWORD hash; char norm[MAX_PATH]; DWORD size; FILETIME t; void* surf; TexInfo info; DWORD bytes; };
+static SurfE* g_sf; static int g_sfN, g_sfCap;
+ static DWORD g_scBytes; static LONG g_scLastFrame, g_scHits, g_scMiss, g_scChecks, g_scCheckBad, g_scUncached; static double g_scHitMs, g_scMissMs;
+static ULONG SurfRelease(void* s) { return ((ULONG(__stdcall*)(void*))(*(void***)s)[2])(s); }
+static void SurfStats(const char* why)
 {
-    TexInfo local; if (!info) info = &local; memset(info, 0, sizeof(TexInfo));
+    Log("surfcache %s: " "%d files kept %.1f MB; loads from memory %d (%.0f ms), decoded %d (%.0f ms), not cacheable %d; checks %d, differing %d", why,
+        g_sfN, g_scBytes / 1048576.0, g_scHits, g_scHitMs, g_scMiss, g_scMissMs, g_scUncached, g_scChecks, g_scCheckBad);
+}
+static void SurfFlush()
+{
+    if (!g_sfN) return;
+    if (0) Log("surfcache: %d files kept %.1f MB; loads from memory %d (%.0f ms), decoded %d (%.0f ms), not cacheable %d; checks %d, differing %d",
+        g_sfN, g_scBytes / 1048576.0, g_scHits, g_scHitMs, g_scMiss, g_scMissMs, g_scUncached, g_scChecks, g_scCheckBad);
+    SurfStats("released");
+    for (int i = 0; i < g_sfN; i++) if (g_sf[i].surf) SurfRelease(g_sf[i].surf);
+    g_sfN = 0; g_scBytes = 0; g_scHits = g_scMiss = g_scUncached = 0; g_scHitMs = g_scMissMs = 0;
+}
+static bool SurfCompare(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck)
+{
+    typedef HRESULT (__stdcall* PDesc)(void*, DWORD*); typedef HRESULT (__stdcall* PLock)(void*, void*, const RECT*, DWORD); typedef HRESULT (__stdcall* PUnlock)(void*);
+    void** vt = *(void***)dst; DWORD desc[8]; if (((PDesc)vt[12])(dst, desc) != S_OK) return true;
+    struct { INT pitch; BYTE* bits; } lr;
+    if (((PLock)vt[13])(dst, &lr, 0, 0x10 /*READONLY*/) != S_OK) return true;
+    DWORD rows = desc[0] >= 0x31545844 ? (desc[7] + 3) / 4 : desc[7], n = (DWORD)abs(lr.pitch) * rows; BYTE* a = (BYTE*)malloc(n); if (a) memcpy(a, lr.bits, n);
+    ((PUnlock)vt[14])(dst);
+    if (!a) return true;
+    g_surfFileOrig(dst, pal, dr, file, sr, filt, ck, 0);
+    bool same = true;
+    if (((PLock)vt[13])(dst, &lr, 0, 0x10) == S_OK) { same = !memcmp(a, lr.bits, n); ((PUnlock)vt[14])(dst); }
+    free(a); g_scChecks++;
+    if (!same) { g_scCheckBad++; Log("surfcache: CHECK DIFFERS %s (format %08lx %lux%lu filter %08lx key %08lx)", file, desc[0], desc[6], desc[7], filt, ck); }
+    return same;
+}
+static HRESULT SurfCached(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck, void* info, bool* handled)
+{
+    *handled = false;
+    if (!g_surfCache || !g_surfFromSurf || !dst || !file || strlen(file) >= MAX_PATH) return S_OK;
+    const char* ext = strrchr(file, '.'); if (ext && !_stricmp(ext, ".dds")) return S_OK;
+    char norm[MAX_PATH]; TexNorm(file, norm); DWORD h = TexHash(norm);
+    WIN32_FILE_ATTRIBUTE_DATA fa; if (!GetFileAttributesExA(file, GetFileExInfoStandard, &fa)) return S_OK;
+    g_scLastFrame = g_frameTotal;
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
-    HRESULT hr = g_surfFileOrig(dst, pal, dr, file, sr, filt, ck, info);
-    char tag[MAX_PATH + 8]; _snprintf(tag, sizeof tag, "%s.surface", file ? file : "(null)");   // own row: surface loads
-    TexNote(tag, TexMs(t0), (TexInfo*)info, 0, 0, filt, 0);
+    SurfE* e = 0;
+    for (int i = 0; i < g_sfN; i++)
+        if (g_sf[i].hash == h && g_sf[i].size == fa.nFileSizeLow && !CompareFileTime(&g_sf[i].t, &fa.ftLastWriteTime) && !strcmp(g_sf[i].norm, norm)) { e = &g_sf[i]; break; }
+    bool miss = !e;
+    if (!e)
+    {
+        TexInfo ii; if (!g_imgInfo || g_imgInfo(file, &ii) != S_OK) return S_OK;
+        DWORD bpp = (ii.fmt == 21 || ii.fmt == 22 || ii.fmt == 20) ? 4 : 0;   // A8R8G8B8, X8R8G8B8, R8G8B8 decoded as 32-bit
+        if (!bpp || ii.w == 0 || ii.h == 0 || ii.w > 4096 || ii.h > 4096) { g_scUncached++; return S_OK; }
+        DWORD bytes = ii.w * ii.h * 4;
+        if (g_scBytes + bytes > 160u * 1048576u) { g_scUncached++; return S_OK; }
+        void* dev = 0; typedef HRESULT (__stdcall* PGetDev)(void*, void**);
+        if (((PGetDev)(*(void***)dst)[3])(dst, &dev) != S_OK || !dev) return S_OK;
+        typedef HRESULT (__stdcall* PCreateOff)(void*, UINT, UINT, DWORD, DWORD, void**, HANDLE*);
+        void* s = 0; DWORD fmt = ii.fmt == 20 ? 22 : ii.fmt;
+        HRESULT hr = ((PCreateOff)(*(void***)dev)[36])(dev, ii.w, ii.h, fmt, 2 /*SYSTEMMEM*/, &s, 0);
+        SurfRelease(dev);
+        if (hr != S_OK || !s) { g_scUncached++; return S_OK; }
+        if (g_surfFileOrig(s, 0, 0, file, 0, 1 /*D3DX_FILTER_NONE*/, 0, 0) != S_OK) { SurfRelease(s); g_scUncached++; return S_OK; }
+        if (g_sfN == g_sfCap) { g_sfCap = g_sfCap ? g_sfCap * 2 : 64; g_sf = (SurfE*)realloc(g_sf, g_sfCap * sizeof(SurfE)); }
+        e = &g_sf[g_sfN++]; e->hash = h; strcpy(e->norm, norm); e->size = fa.nFileSizeLow; e->t = fa.ftLastWriteTime; e->surf = s; e->info = ii; e->bytes = bytes;
+        g_scBytes += bytes;
+    }
+    HRESULT hr = g_surfFromSurf(dst, pal, dr, e->surf, 0, sr, filt, ck);
+    if (hr != S_OK) return S_OK;   // not handled: caller falls back to the original
+    if (info) memcpy(info, &e->info, sizeof(TexInfo));
+    *handled = true;
+    double ms = TexMs(t0); if (miss) { g_scMiss++; g_scMissMs += ms; } else { g_scHits++; g_scHitMs += ms; }
+    if (g_scChecks < g_surfCheck) SurfCompare(dst, pal, dr, file, sr, filt, ck);
     return hr;
 }
-static void TexFirstFrame() { if (g_texLog && g_texN) TexReport("level loaded (first frame drawn)"); FsReport(); FxLoadReport(); LoadIoReport(); }
-static void TexFramePublic() { TexFrame(); LoadIoFrame(); }
+static HRESULT WINAPI SurfFileHook(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck, void* info)
+{
+    TexInfo local; void* inf = info ? info : &local; memset(inf, 0, sizeof(TexInfo));
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    bool handled; HRESULT hr = SurfCached(dst, pal, dr, file, sr, filt, ck, inf, &handled);
+    if (!handled) hr = g_surfFileOrig(dst, pal, dr, file, sr, filt, ck, inf);
+    if (g_texLog) { char tag[MAX_PATH + 8]; _snprintf(tag, sizeof tag, "%s.surface", file ? file : "(null)"); TexNote(tag, TexMs(t0), (TexInfo*)inf, 0, 0, filt, 0); }
+    return hr;
+}
+static void TexFirstFrame() { if (g_texLog && g_texN) TexReport("level loaded (first frame drawn)"); FsReport(); FxLoadReport(); LoadIoReport(); ModelLogReport(); if (g_surfCache) SurfStats("at first frame"); }
+static void TexFramePublic() { TexFrame(); if (g_sfN && g_frameTotal - g_scLastFrame > 120) SurfFlush(); LoadIoFrame(); }
 static void TexInstall()
 {
-    if (!g_texLog && !g_texCache && !g_texFast && !g_texDisk) return;
+    if (!g_texLog && !g_texCache && !g_texFast && !g_texDisk && !g_surfCache) return;
     InitializeCriticalSection(&g_texCs);
     TexDiskInit();
     if (HMODULE dx = GetModuleHandleA("d3dx9_31.dll")) g_imgInfo = (PImgInfo)GetProcAddress(dx, "D3DXGetImageInfoFromFileA");
     HMODULE im = GetModuleHandleA("DBProImageDebug.dll");
     if (!im) { Log("tex: DBProImageDebug.dll not loaded"); return; }
     HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXCreateTextureFromFileExA", (void*)TexFileHook, (void**)&g_texFileOrig);
-    if (g_texLog)
+    if (g_texLog) HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXCreateTextureFromFileInMemoryEx", (void*)TexMemHook, (void**)&g_texMemOrig);
+    if (g_texLog || g_surfCache)
     {
-        HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXCreateTextureFromFileInMemoryEx", (void*)TexMemHook, (void**)&g_texMemOrig);
+        if (HMODULE dx = GetModuleHandleA("d3dx9_31.dll")) g_surfFromSurf = (PSurfSurf)GetProcAddress(dx, "D3DXLoadSurfaceFromSurface");
         HookIat((BYTE*)im, "d3dx9_31.dll", "D3DXLoadSurfaceFromFileA", (void*)SurfFileHook, (void**)&g_surfFileOrig);
     }
-    Log("tex: texture loads hooked: timing %d, repeat cache %d, dds copied as is %d", g_texLog, g_texCache, g_texFast);
+    Log("tex: texture loads hooked: timing %d, repeat cache %d, dds copied as is %d, surface cache %d", g_texLog, g_texCache, g_texFast, g_surfCache);
 }
