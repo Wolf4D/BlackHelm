@@ -18,6 +18,7 @@ template <int I> static char __fastcall DrawObjWrap(void* self, void* edx, BYTE*
 {
     if (!obj) return ((DrawObjFn)g_drawObjOrig)(self, edx, obj);
     bool hidden = obj[0x488] == 0;
+    if (g_capState == 2 && !hidden) { void* prev = g_capObj; g_capObj = obj; char r = ((DrawObjFn)g_drawObjOrig)(self, edx, obj); g_capObj = prev; return r; }
     if (!g_diag) { if (hidden && g_skipHidden) return 1; return ((DrawObjFn)g_drawObjOrig)(self, edx, obj); }
     g_doCalls[I]++;
     if (hidden) { g_doHidden[I]++; if (g_skipHidden) return 1; }
@@ -47,6 +48,12 @@ static LONG DrawnFrame(BYTE* o)
     return -1000;
 }
 
+static int ObjIdOf(void* o)
+{
+    int n = *(int*)(g_base + 0xBBBFC); int* ids = *(int**)(g_base + 0xBBBF8); BYTE** objs = *(BYTE***)(g_base + 0xBBC00);
+    for (int q = 0; q < n && ids && objs; q++) if (objs[ids[q]] == o) return ids[q];
+    return -1;
+}
 static void* const kDrawThunks[5] = { (void*)DrawObjWrap<0>, (void*)DrawObjWrap<1>, (void*)DrawObjWrap<2>, (void*)DrawObjWrap<3>, (void*)DrawObjWrap<4> };
 static bool g_drawHooked[5];
 
@@ -97,7 +104,7 @@ static void __cdecl AnimWrap(BYTE* obj)
     {
         int i = 0; for (; i < g_anObjN; i++) if (g_anObj[i].o == obj) break;
         if (i == g_anObjN && i < 512) { g_anObj[i].o = obj; g_anObj[i].n = 0; g_anObj[i].t = 0; g_anObjN++; }
-        if (i < 512) { AnObj& r = g_anObj[i]; r.n++; r.t += b.QuadPart - a.QuadPart; r.id = *(int*)obj; r.meshes = *(int*)(obj + 4); r.playing = playing; r.moved |= moved; }
+        if (i < 512) { AnObj& r = g_anObj[i]; r.n++; r.t += b.QuadPart - a.QuadPart; r.id = *(int*)obj; r.meshes = *(int*)obj; r.playing = playing; r.moved |= moved; }
     }
     g_anCalls++; g_anTicks += b.QuadPart - a.QuadPart;
     if (off) { g_anOff++; g_anOffTicks += b.QuadPart - a.QuadPart; }
@@ -111,7 +118,8 @@ static void RenderInstall(BYTE* base)
     UniInstall(base);
     PpInstall(base);
     if (g_diag) { TextInstall(); TsInstall(base); }
-    if (g_diag || g_fxNoSave || g_stateMgr) DmInstall(base);
+    if (g_diag || g_fxNoSave || g_stateMgr || g_frOn) DmInstall(base);
+    UsInstall(base);
     if (g_diag || g_effCache) SecvInstall(base);
     // DrawObject hook: needed for skiphidden or for the diag counters; animation timing only with diag=1
     if (!g_skipHidden && !g_diag && !g_animOnce) { Log("render: skip hidden objects off, no hooks"); return; }
@@ -142,6 +150,7 @@ static void RenderRemove(BYTE* base)
     UniRemove(base);
     PpRemove(base);
     DmRemove();
+    UsRemove(base);
     TsRemove(base);
     TextRemove();
     SecvRemove(base);
@@ -169,6 +178,7 @@ static void RenderReport(double sec, LONG frames)
     if (HMODULE vm = GetModuleHandleA("DBProVectorsDebug.dll")) Log("render: vector lists: types %d, data %d", *(int*)((BYTE*)vm + 0x1C1F8 + 8), *(int*)((BYTE*)vm + 0x1C204 + 8));
     g_uniCalls = g_uniSkips = 0;
     DmReport(frames);
+    UsReport(frames);
     TsReport(frames);
     char line[600]; int k = _snprintf(line, sizeof line, "render: DrawObject per frame by site:");
     for (int i = 0; i < 5; i++)
@@ -313,6 +323,28 @@ static BYTE* g_syncTramp = 0; static BYTE* g_syncFn = 0;
 static DWORD g_benchT0 = 0, g_benchLast = 0;
 typedef void (*PosCamFn)(int, float, float, float);
 static PosCamFn g_posCam = 0, g_rotCam = 0;
+// benchopen=e,x,y,z (test, with benchcam): every frame lift the portal block of entity e and hide the objects
+// standing within 40 units of (x,y,z) - a door shown open without the player going there
+float g_benchOpen[4] = { 0, 0, 0, 0 };
+extern "C" __declspec(dllexport) void __cdecl BH_PortalBlock(DWORD e, DWORD xb, DWORD yb, DWORD zb, DWORD vb);
+static void BenchOpenDoor()
+{
+    static DWORD (*px)(int) = 0, (*py)(int) = 0, (*pz)(int) = 0; static void (*hide)(int) = 0; static int logged = 0;
+    if (!px) { HMODULE m = GetModuleHandleA("DBProBasic3DDebug.dll"); if (!m) return;
+        px = (DWORD (*)(int))GetProcAddress(m, "?GetXPositionEx@@YAKH@Z"); py = (DWORD (*)(int))GetProcAddress(m, "?GetYPositionEx@@YAKH@Z");
+        pz = (DWORD (*)(int))GetProcAddress(m, "?GetZPositionEx@@YAKH@Z"); hide = (void (*)(int))GetProcAddress(m, "?Hide@@YAXH@Z");
+        if (!px || !py || !pz || !hide) { Log("bench: object exports not found"); g_benchOpen[0] = 0; return; } }
+    BH_PortalBlock((DWORD)g_benchOpen[0], 0, 0, 0, 0);
+    int n = *(int*)(g_base + 0xBBBFC); int* ids = *(int**)(g_base + 0xBBBF8); BYTE** objs = *(BYTE***)(g_base + 0xBBC00);
+    static int (*ex)(int) = (int (*)(int))GetProcAddress(GetModuleHandleA("DBProBasic3DDebug.dll"), "?GetExist@@YAHH@Z");
+    for (int id = 1; id < 100000 && ex && objs; id++)
+    {
+        if (!ex(id) || !objs[id]) continue;
+        DWORD a = px(id), b = py(id), c = pz(id); float x, y, z; memcpy(&x, &a, 4); memcpy(&y, &b, 4); memcpy(&z, &c, 4);
+        if (fabsf(x - g_benchOpen[1]) < 40 && fabsf(y - g_benchOpen[2]) < 80 && fabsf(z - g_benchOpen[3]) < 40)
+        { if (objs[id][0x488]) { hide(id); if (logged < 20) { logged++; Log("bench: hid object %d at (%.0f %.0f %.0f)", id, x, y, z); } } }
+    }
+}
 static void SyncHook()
 {
     LARGE_INTEGER s0; QueryPerformanceCounter(&s0);
@@ -324,6 +356,7 @@ static void SyncHook()
     if (now - g_benchLast >= 1000) { g_benchLast = now; Log("bench: yaw %.0f", yaw); }
     g_posCam(0, g_bench[0], g_bench[1], g_bench[2]);
     g_rotCam(0, 0.0f, yaw, 0.0f);
+    if (g_benchOpen[0] > 0) BenchOpenDoor();
     }
     ((void (*)())g_syncTramp)();
     LARGE_INTEGER s1; QueryPerformanceCounter(&s1); g_rSyncT += s1.QuadPart - s0.QuadPart;
@@ -507,10 +540,10 @@ static const char* kFxNames[10] = { "SetVector", "SetMatrix", "SetMatrixT", "Set
 static void* g_fxOrigSlot[10]; static LONG g_fxCnt[10]; static LONGLONG g_fxT[10]; static void** g_fxVtbl = 0;
 static LONG g_fxBeginFlags[8];
 typedef char (__fastcall *DmFn)(void*, void*, void*);
-static void FxHookVtbl(void** vt); static void SmHookEffectVtbl(void** vt);
+static void FxHookVtbl(void** vt); static void SmHookEffectVtbl(void** vt); static void FrHookVtbl(void** vt);
 static char __fastcall DmHook(void* self, void* edx, void* mesh)
 {
-    if (!g_fxVtbl && mesh) { BYTE* w = *(BYTE**)((BYTE*)mesh + 0x258); if (w && *(void**)(w + 4)) { SmHookEffectVtbl(**(void****)(w + 4)); if (g_diag) FxHookVtbl(**(void****)(w + 4)); else g_fxVtbl = **(void****)(w + 4); } }
+    if (!g_fxVtbl && mesh) { BYTE* w = *(BYTE**)((BYTE*)mesh + 0x258); if (w && *(void**)(w + 4)) { SmHookEffectVtbl(**(void****)(w + 4)); FrHookVtbl(**(void****)(w + 4)); if (g_diag) FxHookVtbl(**(void****)(w + 4)); else g_fxVtbl = **(void****)(w + 4); } }
     if (!g_diag) return ((DmFn)g_dmTramp)(self, edx, mesh);
     if (g_dmDepth) return ((DmFn)g_dmTramp)(self, edx, mesh);
     {

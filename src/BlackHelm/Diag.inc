@@ -47,7 +47,7 @@ static void DiagReport()
                 int id = ids[i]; if (id > maxId) maxId = id;
                 BYTE* o = objs[id];
                 if (!o) continue;
-                meshes += *(int*)(o + 4);
+                meshes += *(int*)o;
                 if (*(BYTE*)(o + 0x49A) == 1) flagged++;
             }
         long vis = 0, uvis = 0, both = 0, once = 0, lVis = 0, lBoth = 0, lMesh = 0;
@@ -64,7 +64,7 @@ static void DiagReport()
             for (int i = 0; i < ln; i++)
             {
                 BYTE* o = lst[i]; if (!o) continue;
-                lVis += o[0x488] != 0; if (o[0x488] && o[0x489]) { lBoth++; lMesh += *(int*)(o + 4); }
+                lVis += o[0x488] != 0; if (o[0x488] && o[0x489]) { lBoth++; lMesh += *(int*)o; }
             }
         Log("diag: engine object list %d objects, %ld meshes | +0x488 set %ld, +0x489 set %ld, both %ld, +0x139 set %ld | manager list %d objects, both flags %ld (%ld meshes)",
             n, meshes, vis, uvis, both, once, ln, lBoth, lMesh);

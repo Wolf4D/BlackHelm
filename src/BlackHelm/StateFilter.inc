@@ -55,6 +55,8 @@ static void SfReport(LONG frames)
 // ---- statemgr (ini, test): an ID3DXEffectStateManager that forwards to the device, set on every effect at Begin.
 // With a state manager d3dx sends pass states through it instead of applying its own state blocks.
 static int g_stateMgr = 0, g_fxNoSave = 4;
+static int g_uniSort = 0, g_frOn = 0, g_usLive = 1;   // FxReuse.inc; g_usLive: F11 turns sorting off and on in play
+static void FrRecord(int k, DWORD a, DWORD b, DWORD v); static bool FrBegin(void* fx, UINT* passes, HRESULT* hr); static void FrBegun(void* fx, UINT* passes, HRESULT hr);
 static LONG g_smCalls[20];
 struct SfMgr
 {
@@ -64,21 +66,21 @@ static IDirect3DDevice9* SmDev() { return g_ovDev ? g_ovDev : *(IDirect3DDevice9
 static HRESULT __stdcall SmQI(SfMgr* s, REFIID, void** p) { *p = s; return S_OK; }
 static ULONG __stdcall SmAddRef(SfMgr*) { return 2; }
 static ULONG __stdcall SmRelease(SfMgr*) { return 1; }
-static HRESULT __stdcall SmSetTransform(SfMgr*, D3DTRANSFORMSTATETYPE a, const D3DMATRIX* m) { g_smCalls[3]++; return SmDev()->SetTransform(a, m); }
-static HRESULT __stdcall SmSetMaterial(SfMgr*, const D3DMATERIAL9* m) { g_smCalls[4]++; return SmDev()->SetMaterial(m); }
-static HRESULT __stdcall SmSetLight(SfMgr*, DWORD i, const D3DLIGHT9* l) { g_smCalls[5]++; return SmDev()->SetLight(i, l); }
-static HRESULT __stdcall SmLightEnable(SfMgr*, DWORD i, BOOL e) { g_smCalls[6]++; return SmDev()->LightEnable(i, e); }
-static HRESULT __stdcall SmSetRS(SfMgr*, D3DRENDERSTATETYPE s, DWORD v) { g_smCalls[7]++; return SmDev()->SetRenderState(s, v); }
-static HRESULT __stdcall SmSetTex(SfMgr*, DWORD s, IDirect3DBaseTexture9* t) { g_smCalls[8]++; return SmDev()->SetTexture(s, t); }
-static HRESULT __stdcall SmSetTSS(SfMgr*, DWORD s, D3DTEXTURESTAGESTATETYPE a, DWORD v) { g_smCalls[9]++; return SmDev()->SetTextureStageState(s, a, v); }
-static HRESULT __stdcall SmSetSS(SfMgr*, DWORD s, D3DSAMPLERSTATETYPE a, DWORD v) { g_smCalls[10]++; return SmDev()->SetSamplerState(s, a, v); }
-static HRESULT __stdcall SmSetNPatch(SfMgr*, FLOAT n) { g_smCalls[11]++; return SmDev()->SetNPatchMode(n); }
-static HRESULT __stdcall SmSetFVF(SfMgr*, DWORD f) { g_smCalls[12]++; return SmDev()->SetFVF(f); }
-static HRESULT __stdcall SmSetVS(SfMgr*, IDirect3DVertexShader9* v) { g_smCalls[13]++; return SmDev()->SetVertexShader(v); }
+static HRESULT __stdcall SmSetTransform(SfMgr*, D3DTRANSFORMSTATETYPE a, const D3DMATRIX* m) { g_smCalls[3]++; FrRecord(-1,0,0,0); return SmDev()->SetTransform(a, m); }
+static HRESULT __stdcall SmSetMaterial(SfMgr*, const D3DMATERIAL9* m) { g_smCalls[4]++; FrRecord(-1,0,0,0); return SmDev()->SetMaterial(m); }
+static HRESULT __stdcall SmSetLight(SfMgr*, DWORD i, const D3DLIGHT9* l) { g_smCalls[5]++; FrRecord(-1,0,0,0); return SmDev()->SetLight(i, l); }
+static HRESULT __stdcall SmLightEnable(SfMgr*, DWORD i, BOOL e) { g_smCalls[6]++; FrRecord(-1,0,0,0); return SmDev()->LightEnable(i, e); }
+static HRESULT __stdcall SmSetRS(SfMgr*, D3DRENDERSTATETYPE s, DWORD v) { g_smCalls[7]++; FrRecord(0,s,0,v); return SmDev()->SetRenderState(s, v); }
+static HRESULT __stdcall SmSetTex(SfMgr*, DWORD s, IDirect3DBaseTexture9* t) { g_smCalls[8]++; FrRecord(3,s,0,(DWORD)t); return SmDev()->SetTexture(s, t); }
+static HRESULT __stdcall SmSetTSS(SfMgr*, DWORD s, D3DTEXTURESTAGESTATETYPE a, DWORD v) { g_smCalls[9]++; FrRecord(2,s,a,v); return SmDev()->SetTextureStageState(s, a, v); }
+static HRESULT __stdcall SmSetSS(SfMgr*, DWORD s, D3DSAMPLERSTATETYPE a, DWORD v) { g_smCalls[10]++; FrRecord(1,s,a,v); return SmDev()->SetSamplerState(s, a, v); }
+static HRESULT __stdcall SmSetNPatch(SfMgr*, FLOAT n) { g_smCalls[11]++; FrRecord(-1,0,0,0); return SmDev()->SetNPatchMode(n); }
+static HRESULT __stdcall SmSetFVF(SfMgr*, DWORD f) { g_smCalls[12]++; FrRecord(6,0,0,f); return SmDev()->SetFVF(f); }
+static HRESULT __stdcall SmSetVS(SfMgr*, IDirect3DVertexShader9* v) { g_smCalls[13]++; FrRecord(4,0,0,(DWORD)v); return SmDev()->SetVertexShader(v); }
 static HRESULT __stdcall SmSetVSCF(SfMgr*, UINT r, const FLOAT* p, UINT n) { g_smCalls[14]++; return SmDev()->SetVertexShaderConstantF(r, p, n); }
 static HRESULT __stdcall SmSetVSCI(SfMgr*, UINT r, const INT* p, UINT n) { g_smCalls[15]++; return SmDev()->SetVertexShaderConstantI(r, p, n); }
 static HRESULT __stdcall SmSetVSCB(SfMgr*, UINT r, const BOOL* p, UINT n) { g_smCalls[16]++; return SmDev()->SetVertexShaderConstantB(r, p, n); }
-static HRESULT __stdcall SmSetPS(SfMgr*, IDirect3DPixelShader9* v) { g_smCalls[17]++; return SmDev()->SetPixelShader(v); }
+static HRESULT __stdcall SmSetPS(SfMgr*, IDirect3DPixelShader9* v) { g_smCalls[17]++; FrRecord(5,0,0,(DWORD)v); return SmDev()->SetPixelShader(v); }
 static HRESULT __stdcall SmSetPSCF(SfMgr*, UINT r, const FLOAT* p, UINT n) { g_smCalls[18]++; return SmDev()->SetPixelShaderConstantF(r, p, n); }
 static HRESULT __stdcall SmSetPSCI(SfMgr*, UINT r, const INT* p, UINT n) { g_smCalls[19]++; return SmDev()->SetPixelShaderConstantI(r, p, n); }
 static HRESULT __stdcall SmSetPSCB(SfMgr*, UINT r, const BOOL* p, UINT n) { g_smCalls[19]++; return SmDev()->SetPixelShaderConstantB(r, p, n); }
@@ -90,18 +92,21 @@ typedef HRESULT (__stdcall *FxBeginFn)(void*, UINT*, DWORD);
 static FxBeginFn g_smBeginOrig; static LONG g_smSet;
 static HRESULT __stdcall SmBegin(void* fx, UINT* passes, DWORD flags)
 {
-    if (g_stateMgr)
+    { HRESULT hr; if (FrBegin(fx, passes, &hr)) return hr; }
+    if (g_stateMgr || g_frOn)
     {
         void** vt = *(void***)fx; void* cur = 0;
         ((HRESULT (__stdcall*)(void*, void**))vt[72])(fx, &cur);
         if (cur != &g_smObj) { ((HRESULT (__stdcall*)(void*, void*))vt[71])(fx, &g_smObj); g_smSet++; }
     }
     if (g_fxNoSave) flags |= g_fxNoSave;   // D3DXFX_DONOTSAVESTATE 1, ..SHADERSTATE 2, ..SAMPLERSTATE 4
-    return g_smBeginOrig(fx, passes, flags);
+    HRESULT hr = g_smBeginOrig(fx, passes, flags);
+    FrBegun(fx, passes, hr);
+    return hr;
 }
 static void SmHookEffectVtbl(void** vt)
 {
-    if ((!g_stateMgr && !g_fxNoSave) || g_smBeginOrig || !vt) return;
+    if ((!g_stateMgr && !g_fxNoSave && !g_frOn) || g_smBeginOrig || !vt) return;
     void* o = OvPatch(vt, 63, (void*)SmBegin);
     if (o) { g_smBeginOrig = (FxBeginFn)o; Log("statefilter: effect Begin hooked (vtable %p): state manager %d, no-save flags %d", vt, g_stateMgr, g_fxNoSave); }
 }

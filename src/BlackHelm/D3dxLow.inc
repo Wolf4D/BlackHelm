@@ -300,7 +300,9 @@ static HRESULT FxCachedLoad(void* dev, LPCSTR file, const void* defs, void* inc,
 static HRESULT WINAPI FxFromFileHook(void* dev, LPCSTR file, const void* defs, void* inc, DWORD flags, void* pool, void** eff, void** err)
 {
     LARGE_INTEGER t0, t1, qf; QueryPerformanceCounter(&t0);
+    ShMapInstall(dev); ShFxBegin(file);
     HRESULT hr = FxCachedLoad(dev, file, defs, inc, flags, pool, eff, err);
+    g_shFx = -1;
     QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&qf);
     LONG n = ++g_fxN;
     {

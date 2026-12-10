@@ -9,7 +9,7 @@
 //   the eye of the current traversal, all its corners lie behind the door plane (or on it) and project
 //   inside the rectangle. This needs no portal in the doorway itself. If the plane cannot be inferred
 //   (entity not on a grid line), the v1 test is used: portal centre within radius 60 / N.
-//   Do not use portalblock on see-through (glass) doors.
+//   See-through (glass) doors are detected by their texture alpha and never block (glassdoors=1, GlassDoor.inc).
 //   The engine (patched by tools/patch_portalblock.py) calls
 //   BH_PortalBlock(e, x, y, z, value) via DBPro "call dll".
 //
@@ -26,6 +26,10 @@
 //   log=1          write BlackHelm.log
 //   debugkey=1     togglekey toggles portal blocking on/off (A/B testing), dumpkey dumps the portal graph
 //   togglekey=118  virtual-key code, default F7 (0x76=118); dumpkey=119 default F8 (0x77)
+//   blocking=1     start state of the F7 toggle (0: portal blocking off from the start)
+//   glassdoors=1   a door whose model has see-through texels does not block portals (GlassDoor.inc)
+//   leveladvfix=1  keep one `leveladv=` line in setup.ini at start (nextlevel adds a line each time; LevelAdv.inc)
+//   benchopen=e,x,y,z  test (with benchcam): lift entity e's portal block and hide objects near (x,y,z) every frame
 //                  (F9/F10 are quicksave/quickload in Slipgate setuplevel.fpi - do not use them)
 //   skiphidden=1   do not run DrawObject (world matrix) for hidden objects (Render.inc)
 //   effcache=1     skip the script's SetEffectConstantV when the value is unchanged (Render.inc)
@@ -36,6 +40,9 @@
 //   peekthrottle=1000  us; skip PeekMessage syscalls right after an empty queue (Diag.inc)
 //   peekframe=1    after an empty message queue, look again only in the next frame (or after 16 ms)
 //   fxnosave=4     d3dx effects do not save/restore sampler states (1 = all states: breaks the picture)
+//   unisort=0      1: draw the level's static pieces sorted by effect after the portal walk (FxReuse.inc)
+//   fxreuse=0      1 (with unisort): keep a single-pass effect open across neighbouring pieces; 2: only Begin/End
+//   fxmap=0        diag: F9 capture names each draw's effect file and object
 //   existhot=100   a path asked this many times in a row with the same answer is answered from memory
 //   existfast=1    file-exist checks use GetFileAttributes instead of opening the file (always fresh)
 //   samecursor=1   skip the game's SetCursorPos when the cursor is already there (each call costs a mouse move message)
@@ -191,6 +198,10 @@ static void PollDebugKey()
     bool now6 = (GetAsyncKeyState(g_dedupeKey) & 0x8000) != 0;
     if (now6 && !down6) { g_dedupe = (g_dedupe + 2) % 3;   /* 2 -> 1 -> 0 -> 2 */ Log("dedupe key: revisit cut %d (0 off, 1 on, 2 shadow)", g_dedupe); }
     down6 = now6;
+    static bool down11 = false;
+    bool now11 = g_uniSort && (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
+    if (now11 && !down11) { g_usLive = !g_usLive; Log("F11: unisort/fxreuse %s", g_usLive ? "ON" : "OFF"); }
+    down11 = now11;
     bool now10 = (GetAsyncKeyState(g_dumpKey) & 0x8000) != 0;
     if (now10 && !down10) DumpUniverse();
     down10 = now10;
@@ -492,6 +503,7 @@ static bool IsCallTo(BYTE* at, BYTE* target)
 #include "LevelZip.inc"
 #include "ModelLog.inc"
 #include "BuildMips.inc"
+#include "FxReuse.inc"
 #include "Render.inc"
 
 static void InstallHooks()
@@ -548,11 +560,15 @@ static void RemoveHooks()
 }
 
 static float AsFloat(DWORD v) { float f; memcpy(&f, &v, 4); return f; }
+#include "GlassDoor.inc"
+#include "LevelAdv.inc"
+#include "PlrState.inc"
 
 // Called from engine: e, entity x/y/z (float bits), FPI value (float bits)
 extern "C" __declspec(dllexport) void __cdecl BH_PortalBlock(DWORD e, DWORD xb, DWORD yb, DWORD zb, DWORD vb)
 {
     float x = AsFloat(xb), y = AsFloat(yb), z = AsFloat(zb), v = AsFloat(vb);
+    if (v > 0.5f && GdIsGlass((int)e, x, y, z)) return;   // see-through door: never blocks (GlassDoor.inc)
     EnterCriticalSection(&g_cs);
     int slot = -1, freeSlot = -1;
     for (int i = 0; i < kMaxBlockers; i++)
@@ -672,9 +688,14 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_portalList = GetPrivateProfileIntA("BlackHelm", "portallist", 0, ini) != 0;
         QueryPerformanceFrequency(&g_qpf);
         g_zones = GetPrivateProfileIntA("BlackHelm", "zones", 1, ini) != 0;
+        g_glassDoors = GetPrivateProfileIntA("BlackHelm", "glassdoors", 1, ini);
+        g_enabled = GetPrivateProfileIntA("BlackHelm", "blocking", 1, ini) != 0;   // start state of F7 (portal blocking)
         g_dxHeapMB = GetPrivateProfileIntA("BlackHelm", "d3dxheap", 128, ini);
         g_dxPoolMB = GetPrivateProfileIntA("BlackHelm", "d3dxpool", 96, ini);
         g_fxLog = GetPrivateProfileIntA("BlackHelm", "fxlog", 0, ini) != 0;
+        g_fxMap = GetPrivateProfileIntA("BlackHelm", "fxmap", 0, ini);
+        g_uniSort = GetPrivateProfileIntA("BlackHelm", "unisort", 0, ini);
+        g_frOn = g_uniSort ? GetPrivateProfileIntA("BlackHelm", "fxreuse", 0, ini) : 0;
         g_diag = GetPrivateProfileIntA("BlackHelm", "diag", 0, ini) != 0; g_ovDiag = g_diag;
         g_peekThrottleUs = GetPrivateProfileIntA("BlackHelm", "peekthrottle", 1000, ini);
         g_sameCursor = GetPrivateProfileIntA("BlackHelm", "samecursor", 1, ini);
@@ -698,13 +719,16 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_shotSec = GetPrivateProfileIntA("BlackHelm", "shot", 0, ini); GetPrivateProfileStringA("BlackHelm", "shotname", "a", g_shotName, sizeof g_shotName, ini);
         g_skipPostUni = GetPrivateProfileIntA("BlackHelm", "skippostuniverse", 0, ini);
         g_skipUniCam = GetPrivateProfileIntA("BlackHelm", "postcamera", 3, ini);
+        { char b[64] = ""; GetPrivateProfileStringA("BlackHelm", "benchopen", "", b, sizeof b, ini); extern float g_benchOpen[4]; if (*b) sscanf(b, "%f,%f,%f,%f", &g_benchOpen[0], &g_benchOpen[1], &g_benchOpen[2], &g_benchOpen[3]); }
         { char b[64] = ""; GetPrivateProfileStringA("BlackHelm", "benchcam", "", b, sizeof b, ini);
           g_benchOn = sscanf(b, "%f,%f,%f,%f", &g_bench[0], &g_bench[1], &g_bench[2], &g_bench[3]) >= 3; }
         g_existCacheMs = GetPrivateProfileIntA("BlackHelm", "existcache", 0, ini);
+        g_levelAdvFix = GetPrivateProfileIntA("BlackHelm", "leveladvfix", 1, ini);
         if (strstr(GetCommandLineA(), " -b"))   // standalone build: the engine builds the level (lightmapper writes textures) - no runtime caches or shortcuts here
         { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; }
         Log("BlackHelm.dll loaded (log=%d debugkey=%d togglekey=0x%X dumpkey=0x%X zones=%d dedupe=%d)", g_log, g_debugKey, g_toggleKey, g_dumpKey, g_zones, g_dedupe);
         if (g_log) AddVectoredExceptionHandler(1, VehLog);
+        if (g_levelAdvFix && !strstr(GetCommandLineA(), " -b")) LevelAdvFix();   // one leveladv= line in setup.ini (LevelAdv.inc)
         { char exe[MAX_PATH]; GetModuleFileNameA(NULL, exe, MAX_PATH); _strlwr(exe); if (strstr(exe, "rundll32")) return TRUE; }   // tool entry points (BH_MipsTest): no game hooks
         InstallHooks();
         BmInstall();

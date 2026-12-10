@@ -89,13 +89,14 @@ evidence are in the linked notes. New findings go at the end of their section.
 - test/cc_base took the author's level1.zip (2025-03-27), but its Files folder came from our older CC_Base build:
   - 79 files were missing;
   - about 25 scripts and entity profiles differed.
-- The exit switch in the lift room of the reference level is `Slipgate\wall furnitureubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so the engine silently skipped the entity: no switch, no way out. F7 (culling off) did not bring it back.
+- The exit switch in the lift room of the reference level is `Slipgate\wall furniture
+ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so the engine silently skipped the entity: no switch, no way out. F7 (culling off) did not bring it back.
 - Fix: copy every missing or different file from `C:\Slipgate Build\Data\Level1\Files` (read only) into test/cc_base/Files. Old versions are in backup/cc_base_files_before_sync. Then add portalblock again to the 9 door scripts.
 - Rule: when you use the author's levelN.zip, take the Files folder from the same build.
 
 ### Portals cull shown objects; hidden objects skip culling and still cost a world matrix each frame (2026-12-09)
 - **Fact (CloseContacts, start position):**
-  - The engine object list has 2577 objects (11 513 meshes). Only 422 are shown; 2155 are hidden with `hide object` (sObject+0x488 = 0, written only by `Hide`/`Show`).
+  - The engine object list has 2577 objects (11 513 is the sum of sObject+4, which is not the mesh count: the mesh count is sObject+0, found 2026-12-10). Only 422 are shown; 2155 are hidden with `hide object` (sObject+0x488 = 0, written only by `Hide`/`Show`).
   - Every frame `DrawObject` (DBProBasic3DDebug+0x3F65) is called about 2270 times from the draw loops (+0x73D0, +0x75B9, +0x7AFB). About 2210 of those calls are hidden objects; about 60 are shown ones.
   - So the portal and frustum culling does work: of 422 shown objects only ~60 reach `DrawObject`, and only 204 draw calls are made per frame. Hidden objects, though, are not culled at all and all of them go through `DrawObject`.
 - **Why it costs time:** `DrawObject` calls `CalcObjectWorld` (the full world-matrix rebuild with `D3DXMatrixRotation*`) **before** it checks the hide flag. That is ~0.8 ms per frame of matrices for objects that are never drawn.

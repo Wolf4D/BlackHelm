@@ -203,6 +203,8 @@ def main():
     ap.add_argument("--elevate", action="store_true",
                     help="re-run this script as administrator via UAC (needed: the engine rewrites "
                          "entity .bin caches that earlier elevated builds made admin-only)")
+    ap.add_argument("--no-leveladv", action="store_true", help="do not apply patch_leveladv.py to the built exe")
+    ap.add_argument("--no-plrstate", action="store_true", help="do not apply patch_plrstate.py to the built exe")
     ap.add_argument("--no-gpu-exports", action="store_true",
                     help="do not add NvOptimusEnablement/AmdPowerXpressRequestHighPerformance to the exe")
     ap.add_argument("--log", help=argparse.SUPPRESS)
@@ -310,6 +312,28 @@ def main():
                 log("discrete-GPU exports added to the exe")
             except (SystemExit, Exception) as e:
                 log(f"WARNING discrete-GPU exports not added: {e}")
+        if ok and not a.no_leveladv:
+            # one exe for all levels, restarted by a launcher: start level number = setup.ini leveladv (patch_leveladv.py)
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            try:
+                import dbpro_exe, patch_leveladv
+                ex = dbpro_exe.read_exe(exe); ent = dbpro_exe.get_entry(ex, '_virtual.dat'); vd = dbpro_exe.parse_virtual(ent[1])
+                if patch_leveladv.patch(vd) is not None:
+                    ent[1] = dbpro_exe.write_virtual(vd); dbpro_exe.write_exe(ex, exe)
+                log("leveladv patch: start level number = setup.ini leveladv")
+            except (SystemExit, Exception) as e:
+                log(f"WARNING leveladv patch not applied: {e}")
+        if ok and not a.no_plrstate:
+            # FPI saveplrstate / loadplrstate + carried guns loaded with the level (patch_plrstate.py, needs portalblock)
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            try:
+                import dbpro_exe, patch_plrstate
+                ex = dbpro_exe.read_exe(exe); ent = dbpro_exe.get_entry(ex, '_virtual.dat'); vd = dbpro_exe.parse_virtual(ent[1])
+                if patch_plrstate.patch(vd) is not None:
+                    ent[1] = dbpro_exe.write_virtual(vd); dbpro_exe.write_exe(ex, exe)
+                log("plrstate patch: FPI saveplrstate / loadplrstate")
+            except (SystemExit, Exception) as e:
+                log(f"WARNING plrstate patch not applied: {e}")
         # patched engine (portalblock / BlackHelm) in the install: the built exe loads BlackHelm.dll - put it beside
         bh_dll = os.path.join(inst, "BlackHelm.dll")
         if ok and os.path.isfile(bh_dll):
