@@ -166,7 +166,7 @@ def relaunch_elevated(a):
                     ("lpIDList", ctypes.c_void_p), ("lpClass", wt.LPCWSTR), ("hkeyClass", wt.HKEY),
                     ("dwHotKey", wt.DWORD), ("hIcon", wt.HANDLE), ("hProcess", wt.HANDLE)]
     sei = SEI(cbSize=ctypes.sizeof(SEI), fMask=0x40, lpVerb="runas", lpFile=sys.executable,
-              lpParameters=params, lpDirectory=os.path.dirname(os.path.abspath(__file__)), nShow=7)
+              lpParameters=params, lpDirectory=os.getcwd(), nShow=7)   # relative --out/--template mean the caller's folder
     if not ctypes.windll.shell32.ShellExecuteExW(ctypes.byref(sei)):
         print("UAC elevation refused or failed"); return 3
     print("elevated build started; waiting...", flush=True)
@@ -250,6 +250,13 @@ def main():
         p = os.path.join(inst, f)
         if os.path.exists(p):
             shutil.copy2(p, bdir)
+            if os.path.getsize(p) == 0:   # left empty by a failed run: back up the last non-empty copy instead
+                for old in sorted(os.listdir(BACKUP_ROOT), reverse=True):
+                    q = os.path.join(BACKUP_ROOT, old, f)
+                    if old != stamp and os.path.isfile(q) and os.path.getsize(q) > 0:
+                        shutil.copy2(q, bdir)
+                        print(f"note: install {f} was empty - backup taken from {q}")
+                        break
     # files the user cannot write (seen: buildfiles.ini without a user ACE after
     # an elevated build) are deleted so the engine can recreate them; backup exists
     for f in root_files:
@@ -265,8 +272,9 @@ def main():
     log(f"backup -> {bdir}")
 
     template = a.template or os.path.join(bdir, "buildsetup.ini")
+    setup_text = make_buildsetup(template, levels, fpis, sets)   # before opening: a bad template must not empty the install file
     with open(os.path.join(inst, "buildsetup.ini"), "w", encoding="cp1251", newline="") as f:
-        f.write(make_buildsetup(template, levels, fpis, sets))
+        f.write(setup_text)
     with open(os.path.join(inst, "build.ini"), "w", encoding="cp1251", newline="") as f:
         f.write(f"[BUILD]\r\npath={out_parent}\\\r\nname={a.name}.exe\r\n\r\n")
     log(f"buildsetup.ini: {len(levels)} level(s); build.ini -> {out_parent}\\{a.name}.exe")

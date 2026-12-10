@@ -687,7 +687,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_texCache = GetPrivateProfileIntA("BlackHelm", "texcache", 1, ini);
         g_texFast = GetPrivateProfileIntA("BlackHelm", "texfast", 1, ini);
         g_texDisk = GetPrivateProfileIntA("BlackHelm", "texdisk", 1, ini);
-        g_buildMips = GetPrivateProfileIntA("BlackHelm", "buildmips", 1, ini);
+        g_buildMips = GetPrivateProfileIntA("BlackHelm", "buildmips", 1, ini); g_buildTex = GetPrivateProfileIntA("BlackHelm", "buildtex", 1, ini);
         g_fileStats = GetPrivateProfileIntA("BlackHelm", "filestats", 0, ini);
         g_fxCache = GetPrivateProfileIntA("BlackHelm", "fxcache", 1, ini);
         g_infoCache = GetPrivateProfileIntA("BlackHelm", "infocache", 1, ini); g_urOn = GetPrivateProfileIntA("BlackHelm", "uniread", 1, ini); g_lzMode = GetPrivateProfileIntA("BlackHelm", "levelzip", 1, ini); g_mlOn = GetPrivateProfileIntA("BlackHelm", "modellog", 0, ini); g_surfCache = GetPrivateProfileIntA("BlackHelm", "surfcache", 1, ini); g_surfCheck = GetPrivateProfileIntA("BlackHelm", "surfcheck", 0, ini);

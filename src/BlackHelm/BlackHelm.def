@@ -3,3 +3,4 @@ EXPORTS
     BH_PortalBlock
     BH_PortalBlockCount
     BH_MipsTest
+    BH_TexTest

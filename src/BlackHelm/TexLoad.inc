@@ -327,6 +327,11 @@ static bool SurfCompare(void* dst, const void* pal, const RECT* dr, LPCSTR file,
 static HRESULT SurfCached(void* dst, const void* pal, const RECT* dr, LPCSTR file, const RECT* sr, DWORD filt, DWORD ck, void* info, bool* handled)
 {
     *handled = false;
+    if (g_surfCheck && file && dst)
+    {
+        DWORD d[8] = {0}; ((HRESULT(__stdcall*)(void*, DWORD*))(*(void***)dst)[12])(dst, d);
+        Log("surfcache: load %s filter %08lx key %08lx -> format %lu pool %lu %lux%lu", file, filt, ck, d[0], d[3], d[6], d[7]);
+    }
     if (!g_surfCache || !g_surfFromSurf || !dst || !file || strlen(file) >= MAX_PATH) return S_OK;
     const char* ext = strrchr(file, '.'); if (ext && !_stricmp(ext, ".dds")) return S_OK;
     char norm[MAX_PATH]; TexNorm(file, norm); DWORD h = TexHash(norm);
@@ -355,9 +360,10 @@ static HRESULT SurfCached(void* dst, const void* pal, const RECT* dr, LPCSTR fil
         if (g_sfN == g_sfCap) { g_sfCap = g_sfCap ? g_sfCap * 2 : 64; g_sf = (SurfE*)realloc(g_sf, g_sfCap * sizeof(SurfE)); }
         e = &g_sf[g_sfN++]; e->hash = h; strcpy(e->norm, norm); e->size = fa.nFileSizeLow; e->t = fa.ftLastWriteTime; e->surf = s; e->info = ii; e->bytes = bytes;
         g_scBytes += bytes;
+        if (g_surfCheck) Log("surfcache: decoded %s %ux%u", file, ii.w, ii.h);
     }
     HRESULT hr = g_surfFromSurf(dst, pal, dr, e->surf, 0, sr, filt, ck);
-    if (hr != S_OK) return S_OK;   // not handled: caller falls back to the original
+    if (hr != S_OK) { if (g_surfCheck) Log("surfcache: from-surface failed %08lx %s", hr, file); return S_OK; }   // not handled: caller falls back to the original
     if (info) memcpy(info, &e->info, sizeof(TexInfo));
     *handled = true;
     double ms = TexMs(t0); if (miss) { g_scMiss++; g_scMissMs += ms; } else { g_scHits++; g_scHitMs += ms; }
@@ -370,6 +376,19 @@ static HRESULT WINAPI SurfFileHook(void* dst, const void* pal, const RECT* dr, L
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
     bool handled; HRESULT hr = SurfCached(dst, pal, dr, file, sr, filt, ck, inf, &handled);
     if (!handled) hr = g_surfFileOrig(dst, pal, dr, file, sr, filt, ck, inf);
+    if (g_surfCheck >= 2 && hr == S_OK && file && dst)   // diag: dump what the engine got, one file per destination size
+    {
+        DWORD d[8] = {0}; void** vt = *(void***)dst; ((HRESULT(__stdcall*)(void*, DWORD*))vt[12])(dst, d);
+        struct { INT pitch; BYTE* bits; } lr;
+        if (d[0] == 21 && ((HRESULT(__stdcall*)(void*, void*, const RECT*, DWORD))vt[13])(dst, &lr, 0, 0x10) == S_OK)
+        {
+            char dir[MAX_PATH], name[MAX_PATH], path[MAX_PATH]; _snprintf(dir, sizeof dir, "%sbh_surfdump", g_dir); CreateDirectoryA(dir, 0);
+            _snprintf(name, sizeof name, "%s", file); for (char* c = name; *c; c++) if (*c == 0x5C || *c == '/' || *c == ':') *c = '_';
+            _snprintf(path, sizeof path, "%s/%s_%lu.raw", dir, name, d[6]);
+            FILE* f = fopen(path, "wb"); if (f) { for (DWORD y = 0; y < d[7]; y++) fwrite(lr.bits + y * lr.pitch, 4, d[6], f); fclose(f); }
+            ((HRESULT(__stdcall*)(void*))vt[14])(dst);
+        }
+    }
     if (g_texLog) { char tag[MAX_PATH + 8]; _snprintf(tag, sizeof tag, "%s.surface", file ? file : "(null)"); TexNote(tag, TexMs(t0), (TexInfo*)inf, 0, 0, filt, 0); }
     return hr;
 }

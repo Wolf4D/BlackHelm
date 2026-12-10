@@ -1,3 +1,4 @@
+#include <float.h>
 // buildmips (default 1): while the engine builds a standalone game (FPSC-Game.exe -b / -bl<N>), every DDS it copies
 // into the build (DBProFileDebug CopyFileA) that lacks a full mip chain gets one: d3dx loads the copy with the top
 // level as is (filter NONE) and builds the lower levels (D3DX_DEFAULT mip filter, as the game did at load), and the
@@ -94,10 +95,132 @@ static void BmProcess(LPCSTR dst)
     if ((g_bmDone + g_bmFail) % 50 == 0)
         Log("buildmips: %d dds copied, %d got mip chains (+%.0f MB, %.1f s), %d had them, %d kept as is", g_bmDds, g_bmDone, g_bmBytes / 1048576.0, g_bmMs / 1000, g_bmHad, g_bmFail);
 }
+// buildtex (default 1): a model texture that is not DDS/PNG/TGA (JPG, BMP) is loaded by DBProImage's GetTextureCore
+// level by level: D3DXCreateTexture (A8R8G8B8, full chain), then for each level D3DXLoadSurfaceFromFileA from the whole
+// file (level 0 filter POINT, the rest D3DX_DEFAULT, color key opaque black). For a 1024x1024 JPG that is ~125 ms per
+// load. While the build copies a .dbo (CopyFileA), every texture name in it (DBO codes 0xA1 and 0x8D) that ends in .jpg/.bmp,
+// has no folder part, and whose image lies beside the source .dbo (and no DDS of the same name does) is turned into a
+// DDS in the build folder made by exactly those calls, and the name in the copied .dbo is changed to .dds (same
+// length). In the game the DDS path loads it with the file's own format and size, and texfast copies the levels as
+// they are: the same pixels without the 11 decodes and filterings. Only power-of-two sizes up to 4096. Sources and
+// the image file itself are untouched.
+static int g_buildTex = 1;
+typedef HRESULT (WINAPI* PBtCreate)(void*, UINT, UINT, UINT, DWORD, DWORD, DWORD, void**);
+typedef HRESULT (WINAPI* PBtSurfFile)(void*, const void*, const RECT*, LPCSTR, const RECT*, DWORD, DWORD, void*);
+static PBtCreate g_btCreate; static PBtSurfFile g_btSurf;
+static LONG g_btMade, g_btFail, g_btDbo, g_btNames, g_btKept; static double g_btMs; static LONGLONG g_btBytes;
+static char (*g_btDone)[MAX_PATH]; static int g_btDoneN, g_btDoneCap;
+static bool BtDoneHas(const char* p) { for (int i = 0; i < g_btDoneN; i++) if (!_stricmp(g_btDone[i], p)) return true; return false; }
+static bool BtMake(LPCSTR src, LPCSTR dds)
+{
+    LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    const char* why = 0; BmInfo fi; memset(&fi, 0, sizeof fi);
+    UINT full = 1;
+    void* tex = 0; char tmp[MAX_PATH + 8]; _snprintf(tmp, sizeof tmp, "%s.bhtmp", dds);
+    if (g_bmInfo(src, &fi) != S_OK || fi.res != 3) why = "image info";
+    else if (!fi.w || !fi.h || (fi.w & (fi.w - 1)) || (fi.h & (fi.h - 1)) || fi.w > 4096 || fi.h > 4096) why = "size not a power of two up to 4096";
+    else
+    {
+        for (UINT m = fi.w > fi.h ? fi.w : fi.h; m > 1; m >>= 1) full++;
+        void* dev = BmDevice();
+        if (!dev) why = "no device";
+        else if (g_btCreate(dev, fi.w, fi.h, 0, 0, 21 /* A8R8G8B8 */, 3 /* SCRATCH */, &tex) != S_OK || !tex) why = "create";
+        else
+        {
+            void** vt = *(void***)tex;
+            UINT n = ((UINT(__stdcall*)(void*))vt[13])(tex);   // GetLevelCount
+            if (n != full) why = "level count";
+            // the game's device is made without FPU_PRESERVE, so d3dx filters the levels with the x87 unit at single
+            // precision; the same here, or a few pixels come out 1 apart
+            unsigned int cw0 = _controlfp(0, 0); _controlfp(_PC_24, _MCW_PC);
+            for (UINT i = 0; i < n && !why; i++)
+            {
+                void* s = 0;
+                if (((HRESULT(__stdcall*)(void*, UINT, void**))vt[18])(tex, i, &s) != S_OK || !s) { why = "level"; break; }
+                if (g_btSurf(s, 0, 0, src, 0, i ? 0xFFFFFFFF : 2 /* POINT */, 0xFF000000, 0) != S_OK) why = "load level";
+                ((IUnknown*)s)->Release();
+            }
+            _controlfp(cw0, _MCW_PC);
+            if (!why && g_bmSave(tmp, 4 /* DDS */, tex, 0) != S_OK) why = "save";
+            ((IUnknown*)tex)->Release();
+        }
+    }
+    if (!why)
+    {
+        BmInfo ni; memset(&ni, 0, sizeof ni);
+        if (g_bmInfo(tmp, &ni) != S_OK || ni.w != fi.w || ni.h != fi.h || ni.fmt != 21 || ni.mips != full || ni.imgfmt != 4) why = "result size/format/levels";
+        else if (!MoveFileExA(tmp, dds, MOVEFILE_REPLACE_EXISTING)) why = "rename";
+    }
+    LARGE_INTEGER t1, f; QueryPerformanceCounter(&t1); QueryPerformanceFrequency(&f); g_btMs += (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart;
+    if (why) { DeleteFileA(tmp); g_btFail++; Log("buildtex: %s left as is (%s)", src, why); return false; }
+    WIN32_FILE_ATTRIBUTE_DATA fa; if (GetFileAttributesExA(dds, GetFileExInfoStandard, &fa)) g_btBytes += fa.nFileSizeLow;
+    if (g_btDoneN == g_btDoneCap) { g_btDoneCap = g_btDoneCap ? g_btDoneCap * 2 : 64; g_btDone = (char(*)[MAX_PATH])realloc(g_btDone, g_btDoneCap * MAX_PATH); }
+    strcpy(g_btDone[g_btDoneN++], dds); g_btMade++;
+    Log("buildtex: %s -> %ux%u A8R8G8B8, %u levels", dds, fi.w, fi.h, full);
+    return true;
+}
+// dst: the copied .dbo; srcDir / dstDir end with a backslash
+static void BtDbo(LPCSTR dst, LPCSTR srcDir, LPCSTR dstDir)
+{
+    BYTE* d = 0; DWORD n = 0;
+    if (!BmReadFile(dst, &d, &n)) return;
+    InterlockedIncrement(&g_btDbo);
+    int changed = 0;
+    for (DWORD j = 0; j + 12 < n; j++)
+    {
+        DWORD code = *(DWORD*)(d + j); if (code != 0xA1 && code != 0x8D) continue;   // the two texture-name fields of a DBO
+        DWORD len = *(DWORD*)(d + j + 8);
+        if (*(DWORD*)(d + j + 4) != len + 4 || len < 5 || len >= 200 || j + 12 + len > n) continue;
+        char name[256]; memcpy(name, d + j + 12, len); name[len] = 0;
+        bool ok = true; for (DWORD k = 0; k < len; k++) if ((BYTE)name[k] < 0x20 || (BYTE)name[k] >= 0x7F || name[k] == '\\' || name[k] == '/' || name[k] == ':') ok = false;
+        const char* ext = name + len - 4;
+        if (!ok || (_stricmp(ext, ".jpg") && _stricmp(ext, ".bmp"))) continue;
+        g_btNames++;
+        char base[256]; memcpy(base, name, len - 4); base[len - 4] = 0;
+        char img[MAX_PATH], srcDds[MAX_PATH], dds[MAX_PATH];
+        _snprintf(img, sizeof img, "%s%s", srcDir, name); _snprintf(srcDds, sizeof srcDds, "%s%s.dds", srcDir, base); _snprintf(dds, sizeof dds, "%s%s.dds", dstDir, base);
+        bool have = BtDoneHas(dds);
+        if (!have)
+        {
+            if (GetFileAttributesA(img) == INVALID_FILE_ATTRIBUTES) { g_btKept++; continue; }   // texture found elsewhere by the engine: leave the name
+            if (GetFileAttributesA(srcDds) != INVALID_FILE_ATTRIBUTES) { g_btKept++; Log("buildtex: %s kept (a DDS of that name exists)", img); continue; }
+            have = BtMake(img, dds);
+        }
+        if (!have) continue;
+        memcpy(d + j + 12 + len - 4, ".dds", 4); changed++;
+    }
+    if (changed)
+    {
+        char tmp[MAX_PATH + 8]; _snprintf(tmp, sizeof tmp, "%s.bhtmp", dst);
+        HANDLE f = CreateFileA(tmp, GENERIC_WRITE, 0, 0, CREATE_ALWAYS, 0, 0); DWORD wr = 0;
+        bool ok = f != INVALID_HANDLE_VALUE && WriteFile(f, d, n, &wr, 0) && wr == n;
+        if (f != INVALID_HANDLE_VALUE) CloseHandle(f);
+        if (ok && MoveFileExA(tmp, dst, MOVEFILE_REPLACE_EXISTING)) Log("buildtex: %s - %d texture names now .dds", dst, changed);
+        else { DeleteFileA(tmp); Log("buildtex: %s - could not rewrite, kept as is", dst); }
+    }
+    free(d);
+}
+static void BtCopied(LPCSTR src, LPCSTR dst)
+{
+    const char* e = strrchr(dst, '.'); if (!e || _stricmp(e, ".dbo")) return;
+    char sd[MAX_PATH], dd[MAX_PATH];   // folders of both paths, '/' taken as a separator too; a bare name means the current folder
+    _snprintf(sd, sizeof sd, "%s", src); for (char* c = sd; *c; c++) if (*c == '/') *c = 0x5C;
+    _snprintf(dd, sizeof dd, "%s", dst); for (char* c = dd; *c; c++) if (*c == '/') *c = 0x5C;
+    char* s = strrchr(sd, 0x5C); if (s) s[1] = 0; else sd[0] = 0;
+    s = strrchr(dd, 0x5C); if (s) s[1] = 0; else dd[0] = 0;
+    BtDbo(dst, sd, dd);
+}
+static bool BtInit(HMODULE dx)
+{
+    g_btCreate = (PBtCreate)GetProcAddress(dx, "D3DXCreateTexture");
+    g_btSurf = (PBtSurfFile)GetProcAddress(dx, "D3DXLoadSurfaceFromFileA");
+    return g_btCreate && g_btSurf;
+}
 static BOOL WINAPI BmCopy(LPCSTR src, LPCSTR dst, BOOL failIfExists)
 {
     BOOL r = g_bmCopyOrig(src, dst, failIfExists);
-    if (r && dst) { const char* d = strrchr(dst, '.'); if (d && !_stricmp(d, ".dds")) BmProcess(dst); }
+    if (r && dst && g_buildMips) { const char* d = strrchr(dst, '.'); if (d && !_stricmp(d, ".dds")) BmProcess(dst); }
+    if (r && src && dst && g_buildTex && g_btCreate) BtCopied(src, dst);
     // the built game's exe is this (patched) engine, which loads BlackHelm.dll: put the DLL and a default ini beside it
     if (r && src && dst)
     {
@@ -118,21 +241,25 @@ static BOOL WINAPI BmCopy(LPCSTR src, LPCSTR dst, BOOL failIfExists)
 static void BmReport()
 {
     if (g_bmBuild && g_bmCopyOrig)
+    {
         Log("buildmips: done - %d dds copied, %d got mip chains (+%.0f MB, %.1f s), %d had them, %d kept as is", g_bmDds, g_bmDone, g_bmBytes / 1048576.0, g_bmMs / 1000, g_bmHad, g_bmFail);
+        Log("buildtex: done - %d .dbo copied, %d jpg/bmp names, %d DDS made (%.1f MB, %.1f s), %d failed, %d left (no image beside the model or a DDS exists)", g_btDbo, g_btNames, g_btMade, g_btBytes / 1048576.0, g_btMs / 1000, g_btFail, g_btKept);
+    }
 }
 static void BmInstall()
 {
     const char* cl = GetCommandLineA();
     g_bmBuild = strstr(cl, " -b") != 0;   // -b / -bl<N>: standalone build
-    if (!g_bmBuild || !g_buildMips) return;
+    if (!g_bmBuild || (!g_buildMips && !g_buildTex)) return;
     HMODULE fm = GetModuleHandleA("DBProFileDebug.dll"), dx = LoadLibraryA("d3dx9_31.dll");
     if (!fm || !dx) { Log("buildmips: DBProFileDebug.dll or d3dx9_31.dll not loaded - off"); return; }
     g_bmInfo = (PBmInfo)GetProcAddress(dx, "D3DXGetImageInfoFromFileA");
     g_bmLoad = (PBmLoad)GetProcAddress(dx, "D3DXCreateTextureFromFileExA");
     g_bmSave = (PBmSave)GetProcAddress(dx, "D3DXSaveTextureToFileA");
     if (!g_bmInfo || !g_bmLoad || !g_bmSave) { Log("buildmips: d3dx exports missing - off"); return; }
+    if (g_buildTex && !BtInit(dx)) { Log("buildtex: d3dx exports missing - off"); g_buildTex = 0; }
     HookIat((BYTE*)fm, "KERNEL32.dll", "CopyFileA", (void*)BmCopy, (void**)&g_bmCopyOrig);
-    Log("buildmips: standalone build (%s) - DDS copied into the build get full mip chains", cl);
+    Log("buildmips: standalone build (%s) - DDS copied into the build get full mip chains: %d; jpg/bmp model textures made DDS: %d", cl, g_buildMips, g_buildTex);
 }
 // test entry: rundll32 BlackHelm.dll,BH_MipsTest <folder>  - processes every .dds under that folder (in place, recursive) as the build would
 static void BmWalk(const char* folder)
@@ -160,4 +287,31 @@ extern "C" void CALLBACK BH_MipsTest(HWND, HINSTANCE, LPSTR folder, int)
     g_bmBuild = true; g_bmCopyOrig = CopyFileA;
     BmWalk(folder);
     BmReport();
+}
+
+// test entry: rundll32 BlackHelm.dll,BH_TexTest <folder> - every .dbo under that folder is treated in place as the build would
+static void BtWalk(const char* folder)
+{
+    char pat[MAX_PATH]; _snprintf(pat, sizeof pat, "%s\\*", folder);
+    WIN32_FIND_DATAA fd; HANDLE h = FindFirstFileA(pat, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do
+    {
+        if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, "..")) continue;
+        char p[MAX_PATH]; _snprintf(p, sizeof p, "%s\\%s", folder, fd.cFileName);
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) BtWalk(p);
+        else { const char* d = strrchr(fd.cFileName, '.'); if (d && !_stricmp(d, ".dbo")) { char dir[MAX_PATH]; _snprintf(dir, sizeof dir, "%s\\", folder); BtDbo(p, dir, dir); } }
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+}
+extern "C" void CALLBACK BH_TexTest(HWND, HINSTANCE, LPSTR folder, int)
+{
+    _snprintf(g_dir, MAX_PATH, "%s\\", folder); g_log = true;
+    Log("buildtex: test pass over %s", folder);
+    HMODULE dx = LoadLibraryA("d3dx9_31.dll");
+    g_bmInfo = (PBmInfo)GetProcAddress(dx, "D3DXGetImageInfoFromFileA");
+    g_bmSave = (PBmSave)GetProcAddress(dx, "D3DXSaveTextureToFileA");
+    BtInit(dx);
+    g_bmBuild = true; g_bmCopyOrig = CopyFileA; g_buildMips = 0;
+    BtWalk(folder);   // the report comes at process detach
 }
