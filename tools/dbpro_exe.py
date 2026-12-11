@@ -1,7 +1,7 @@
 """Read/write DBPro (2008 runtime) executables used by BIMA (FPSC-Game.exe / Level.exe).
 
 Layout:  [PE stub][overlay: {u32 len, name, u32 size, data}... u32 0][trailing bytes]
-_virtual.dat layout is documented in C:/BlackHelm/README.md (CEXEBlock::Load @ stub 0x405d90).
+_virtual.dat layout is documented in C:/BlackHelm/notes/00_exe_format.md (CEXEBlock::Load @ stub 0x405d90).
 """
 import struct
 

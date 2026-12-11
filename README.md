@@ -1,87 +1,187 @@
-# BlackHelm — реверс движка BIMA (FPS Creator / Black Ice Mod Advanced)
+# BlackHelm
 
-Цель: дорабатывать движок BIMA (исправлять баги, добавлять FPI-команды) без его исходников.
+An extender for the **BIMA** engine (Black Ice Mod Advanced, the FPS Creator branch built on Dark Basic Pro), made for the
+game Slipgate. There is no engine source: everything is done from a disassembly of the exe and through hooks in its DLLs.
+It fixes rendering, level loading and the build process, and adds new FPI commands.
 
-**Сводка всего, что известно о движке, и описание BlackHelm.dll — [ENGINE.md](ENGINE.md).**
+Details, measurements and evidence: [ENGINE.md](ENGINE.md) (engine summary) and `notes/` (write-ups by topic, in Russian).
 
-## Структура папки
-- `tools/` — скрипты:
-  - `parse_virtual.py <_virtual.dat> <outdir>` — разбор упакованного блока программы DBPro (формат ниже).
-  - `build_disasm.py <_virtual.dat> <parsed_dir> <outdir>` — применяет релокации и строит аннотированный дизассемблер.
-  - `dis_stub.py <exe> <out.txt>` — дизассемблер заглушки (stub) exe.
-- `extracted/Level1_overlay/` — всё, что упаковано в `C:\Slipgate Build\Data\Level1\Level.exe` (`_virtual.dat`, DLL плагинов, .fx).
-- `extracted/Level1_parsed/`, `extracted/Editor_parsed/` — разобранные таблицы (`table6.txt` — функции плагинов, `table7.txt` — строковые литералы, `code.bin` — машинный код).
-- `disasm/engine_disasm.txt` — аннотированный дизассемблер движка из Level.exe (v3.4).
-- `notes/` — дизассемблер заглушки, таблица импортов.
+## How it works
 
-Требования: Python 3 с пакетами `pefile`, `capstone`, `numpy`.
+A BIMA game is a Dark Basic Pro runtime exe: a small x86 stub plus an overlay that holds the compiled engine program
+(`_virtual.dat`, plain x86 code with a relocation table) and 39 plugin DLLs. On start the stub unpacks the DLLs, maps the
+code and applies the relocations. The extender works at three levels:
 
-## Ключевые факты (2026-12-08)
+1. **Patches of the engine program.** `tools/dbpro_exe.py` parses `_virtual.dat` (code, relocation table, plugin function
+   table, string literals) and rebuilds the exe byte for byte. Each patch (`tools/patch_*.py`) checks the original bytes
+   at its site, appends a code cave to the end of the code with its own relocations (type 1 plugin function, 2 string
+   literal, 3 global variable, 5 code address), and puts a `jmp` to the cave at the site. The runtime's loader fixes the
+   cave up like any other code. This is how `BlackHelm.dll` gets loaded, new FPI keywords are registered
+   (`actword$()` entries with free IDs plus a branch at the end of the action dispatcher), and engine logic is changed.
+2. **BlackHelm.dll.** The patched engine loads it with `load dll` and calls it with `call dll`. In `DllMain` it hooks
+   functions in the plugin DLLs (rendering, d3dx, texture and level loading, the message loop): import table entries are
+   replaced, and a few functions are patched in place after a byte check. Each fix has its own key in `BlackHelm.ini`
+   next to the exe (the full table is in ENGINE.md, section 5). Engine globals and subroutines are reached through
+   addresses the code caves pass in.
+3. **Build tools.** A headless game build, texture conversion at build time, and patches applied to the built exe.
 
-### Версии exe
-| Файл | Версия движка (строка в коде) | Примечание |
-|---|---|---|
-| `C:\Slipgate Build\Data\Level{1,2,3}\Level.exe` | `BIM_Advanced Beta Release v3.4, 13/01/2025` | все три уровня — байт-в-байт один и тот же exe |
-| `...\FPS Creator\FPSC-Game.exe` (= `Bin\x64\FPSC-Game.exe`) | `v3.5, 13/07/2025` | коммит «Патч движка» от 2025-09-18 |
-| `...\FPS Creator\Bin\x86\FPSC-Game.exe` | v3.5 | отличается md5 от x64-варианта |
+When the engine runs in build mode (`-b`), all runtime speed-ups are off and only the build fixes work: with texture
+caches on, the lightmapper produced broken lightmaps.
 
-**Внимание:** собранная игра использует v3.4, а в установке лежит v3.5. Патчить нужно ту версию, которой реально собирается игра — уточнить у автора.
+## Fixes
 
-### Устройство exe (стандартный рантайм Dark Basic Pro, 2008)
-1. Заглушка (stub) PE x86, 124 КБ: `.text/.rdata/.data/.rsrc`, класс `CEXEBlock`.
-2. За концом PE (offset `0x1F000`) — оверлей: записи `[u32 len][имя][u32 size][данные]`:
-   `_virtual.dat` (программа), 39 DLL плагинов (dbprocore, DBPro*Debug, Matrix1Util_*, DarkAI, ODE, PhysX, EnhancementsOV…), несколько .fx.
-3. При запуске stub распаковывает DLL во временную папку `dbpdata`, грузит их, затем загружает `_virtual.dat`.
+### Rendering
 
-### Формат `_virtual.dat` (восстановлен из `CEXEBlock::Load`, stub @ 0x405d90)
-Не зашифрован и не сжат. Поля по порядку (все u32 LE):
+- **Doors do not cull anything.** Rooms behind a closed door are drawn in full. Doors are dynamic entities and take no
+  part in the static portal graph (`disableportal`/`enableportal` do nothing), and for most door openings BSP builds no
+  portal at all: the door is an overlay segment with `tportalblocker = 0` and the cell wall is removed (in CloseContacts
+  only 7 doors out of 28 have a portal in the opening). Fix: a new FPI action `portalblock=1/0` for door scripts
+  (`patch_portalblock.py`, action ID 1900) tells the DLL where the closed doors are. The DLL builds a room graph from the
+  map grid `map.fpmb`, adds windows found from the engine's own portals and zone boxes, and hooks the portal walk in
+  `DBProBasic3DDebug`: a portal into a zone that cannot be reached from the camera's room without passing a closed door
+  is rejected (`zones=1`).
+- **The sky shows through a glass door.** A closed glass door blocked the portal, so the room behind it was not drawn
+  and the sky showed through the glass. Fix: at level start, the DLL reads the textures of each door object (a mip level
+  no wider than 256, locked read-only, ARGB/DXT1/DXT3/DXT5 alpha decoded); a door with at least 0.5% texels of
+  alpha < 128 is glass and never blocks (`glassdoors=1`, one 15 ms scan).
+- **Hidden objects cost as much as visible ones.** Out of 2577 objects only ~420 are shown and 2155 are hidden with
+  `hide object`, but every one goes through `DrawObject`, which computes the world matrix before it checks the hidden
+  flag. Fix: the five `DrawObject` call sites are redirected to a wrapper that returns early for hidden objects
+  (`skiphidden=1`).
+- **Thousands of redundant effect constants.** Every frame the script sets the same 22 vectors in every effect: 5430
+  `SetEffectConstantV` calls per frame. Fix: the call is hooked and skipped when the effect already holds that value
+  (`effcache=1`).
+- **Static geometry is drawn twice.** Camera 0 renders the scene into the post-processing texture, camera 3 into the
+  back buffer, and then a full-screen composite without depth overwrites everything camera 3 drew. Fix: the universe
+  render is hooked and skipped for the post-processing camera (`skippostuniverse=1`, `postcamera=3`).
+- **The effect is restarted for every static piece.** Almost every piece has its own lightmap (316 draw calls, 283
+  texture combinations), so batching by material is impossible, and d3dx runs each piece as `Begin/BeginPass/End` with
+  a state save and restore. Fix: static pieces are collected during the portal walk and drawn after it, sorted by effect;
+  neighbouring pieces with the same effect continue the open pass and only change textures and constants (`unisort=1`,
+  `fxreuse=1`; heavy view `Sync` 5.5 → 5.1 ms).
+- **Sampler states are saved on every effect start.** d3dx starts effects with `Begin(0)`, which saves and restores all
+  states through a state block, although the engine sets them again anyway. Fix: `Begin` is called with
+  `D3DXFX_DONOTSAVESAMPLERSTATE` (`fxnosave=4`; `D3DXFX_DONOTSAVESTATE`, value 1, gives a green screen).
+- **Weapon animation is computed twice.** The animation step runs per camera, and the player's weapon (105 meshes) is
+  seen by two cameras, so its bones were updated twice for the same frame (2 × ~0.2 ms). Fix: a second
+  `UpdateObjectAnimation` of the same object in the same frame is skipped (`animonce=1`).
+- **Thousands of `PeekMessage` calls per frame.** The DBPro core polls the queue ~2100 times per frame, and the script
+  centres the cursor every frame, which makes Windows post `WM_MOUSEMOVE`. Fix: once the queue is found empty, the next
+  real poll waits for the next frame (or 16 ms), and `SetCursorPos` to the point where the cursor already is is skipped (`peekthrottle`, `samecursor`, `peekframe`).
+- **File checks every frame.** The script checks that the same files exist every frame (~75 µs each through the
+  engine's open-and-close path). Fix: checks go through `GetFileAttributes`, and a path that gave the same answer 100
+  times is answered from memory (`existfast`, `existhot`).
+- **Out of memory while loading effects.** d3dx9_31 (2006) fails with addresses above 2 GB, and the lower 2 GB run out
+  halfway through loading (fragmented by texture loads), after which the heap hands d3dx blocks above 2 GB and it returns
+  `E_OUTOFMEMORY`. Fix: at start the DLL reserves a heap and a pool of 64 KB slots below 2 GB and redirects all of d3dx's
+  memory there through its import table (`malloc`/`new`/`HeapAlloc`, large `VirtualAlloc`), with the old path as a
+  fallback (`d3dxheap`, `d3dxpool`).
+
+### Level loading (CloseContacts: 31.6 → ~8.7 s)
+
+- **The level is unpacked on every start.** The script extracts `levelN.zip` into `levelbank\testlevel` every time
+  (187 files, 118 MB, ~1 s). Fix: the EnhancementsFREE block commands
+  (`OpenFileBlock`, `ExtractFileFromBlock`, redirected at their incremental-link thunks) and DBPro `delete file` are
+  hooked. A marker `bh_levelzip.txt` stores the archive signature (path, size, write time) and the size and time of each
+  extracted file; a file is extracted again only if the archive or the file on disk changed (`levelzip=1`, −1 s).
+- **The same texture is loaded many times.** 8871 texture loads for 1383 distinct files: the same file under different
+  path spellings (`\` and `/`, letter case). Fix: `D3DXCreateTextureFromFileExA` is hooked, the path is normalised, and a
+  repeated load with the same parameters gets the already created texture with `AddRef` (`texcache=1`).
+- **DDS files are recompressed at "half" quality.** The game asks for a 2048 DDS as 1024, and d3dx decompresses the
+  DXT data, downscales and compresses it again (~240 ms per file). Fix: for a DDS with a full mip chain the needed level is
+  read straight from the file with `D3DX_SKIP_DDS_MIP_LEVELS` (~1 ms, `texfast=1`). DDS files without mips are given
+  a full chain at build time (`buildmips`, below), so the game no longer rebuilds them.
+- **Effects are compiled on every load.** 235 `D3DXCreateEffectFromFileA` calls for 45 distinct `.fx` files, each
+  compiled from source. Fix: each file is compiled once with `D3DXCreateEffectCompiler`, the bytecode is kept, and later
+  loads call `D3DXCreateEffect` from it (`fxcache=1`, 2.4 → 0.5 s).
+- **Probing for images that do not exist.** 26,000 `D3DXGetImageInfoFromFileA` calls, 23,000 of them for missing files:
+  `GetImageFileExist` tries extension variants, and `GetTextureCore` asks twice in a row. Fix: answers are cached;
+  "not found" answers live only until the level has loaded, because scripts create files and check them right away
+  (`infocache=1`, 0.53 → 0.12 s).
+- **`universe.dbu` is read 4–12 bytes at a time.** The Basic3D universe loader (`+0x40B40`) makes ~349,000 `ReadFile`
+  calls. Fix: three instructions of that one function are patched after a byte check:
+  the open reads the whole file into memory with one `ReadFile`, the 31 read sites copy from memory, and the close frees
+  the buffer (`uniread=1`, −0.4 s). Hooking kernel file calls in import tables would be simpler, but the antivirus
+  deletes such a DLL.
+- **Model JPGs are decoded once per mip level.** For textures that are not DDS/PNG/TGA, `GetTextureCore` creates the
+  texture and then calls `D3DXLoadSurfaceFromFileA` for every mip level with the whole file (11 decodes of a 1024×1024
+  JPG, ~125 ms per load). Fix: the decoded image is kept and every level is filled from memory (`surfcache=1`, −0.4 s).
+  At build time such textures are also converted to DDS next to the model, and the texture name inside the `.dbo` copy
+  is changed to `.dds`; the pixels are byte-identical to what the engine builds (`buildtex=1`; the game's device runs
+  x87 in single precision, so the conversion does the same with `_controlfp(_PC_24)`).
+- **DDS files without mips.** ~575 DDS files with a single level were downscaled and given a mip chain by d3dx on every
+  load. Fix, at build time: the `CopyFileA` hook in `DBProFileDebug` builds the full chain for each such DDS copied into
+  the game (top level unfiltered, lower levels with d3dx defaults, as the game did at load); the file is replaced only if
+  size, format and chain match and the top level is byte-identical (`buildmips=1`; CloseContacts 20.8–23.4 → 12.5–12.9 s).
+  The runtime fallback came first and stays on: a texture that d3dx still spends over 10 ms rebuilding is saved as a
+  ready DDS to `%LOCALAPPDATA%\BlackHelm\texcache`, keyed by path, size, date and load arguments, and loaded from there
+  next time (`texdisk=1`). With `buildmips` it only catches the few files the build skips (unusual formats) and games
+  built without the patched engine.
+
+### Build and launch
+
+- **A build without the editor hangs.** In build mode (`FPSC-Game.exe -b`) the engine talks to the editor's Build Game
+  dialog through the file mappings `FPSBUILDGAME` and `FPSEXCHANGE` (with `MUTEX_`/`EVENT_` objects): it sets dword 44
+  to 1 and waits until the dialog clears it. Fix: `tools/fpsc_build.py` creates these mappings and plays the dialog's
+  side, writes `buildsetup.ini`/`build.ini`, follows the engine's self-restart per level (`-bl<N>`), and backs up and
+  restores the install's files.
+- **The game runs on the integrated GPU.** On a laptop the integrated GPU is adapter 0, and the game takes adapter 0.
+  Fix: `tools/gpu_exports.py` adds an export directory to the exe stub with the data exports `NvOptimusEnablement` and
+  `AmdPowerXpressRequestHighPerformance` = 1, which the NVIDIA and AMD drivers read at process start. The values sit
+  outside the export directory range, otherwise Windows treats them as forwarders.
+- **One exe for all levels does not work.** If a launcher restarts the same exe, the level number is always 1:
+  `setup.ini leveladv` only picks the archive (`level<leveladv>.zip`), while `gamelevel`, which drives `levelequal`,
+  win zones and loading screens, is reset to 1 at game start. Fix: `patch_leveladv.py` replaces that reset with
+  `gamelevel = leveladv` when `leveladv > 0`. Also, `nextlevel` appends a new `leveladv=` line to `setup.ini` on every
+  transition; at start the DLL keeps only the last value (`leveladvfix=1`). `nextlevel=N,quitgame` then ends the
+  process cleanly, and the next start opens level N.
+- **Player state between levels.** New FPI actions `saveplrstate` and `loadplrstate` (IDs 1901/1902,
+  `patch_plrstate.py`) write and read `plrstate.ini`: health, lives, armour, the weapons in slots 1–10 by gun name, the
+  clip and reserve ammo arrays, and the names of collected entities (keys and items). The cave passes the DLL a table of
+  engine variable addresses, and the DLL gives weapons by calling the same engine subroutines as `giveplrweapon`.
+  A gun that the new level does not use was loaded only half way: the engine loads gun models at level load only for guns
+  flagged as needed (start slots, pickups, enemy weapons), and a gun given later left a second copy of its HUD model on
+  screen. So the patch also hooks the start of the gun load loop: the DLL flags the guns from `plrstate.ini` first, and
+  they load with the level like guns placed on the map.
+
+## Building
+
+### Requirements
+- Windows and FPS Creator with BIMA **v3.5** (the engine program patches are made for this version; they check the
+  version string and the bytes at each site and refuse anything else).
+- Visual Studio 2022 Build Tools with the x86 C++ compiler.
+- Python 3 with `pefile`, `capstone` and `numpy`.
+
+### 1. BlackHelm.dll
 ```
-h08, h0c(=ширина 1280), h10(=высота 720), h14(=глубина 32)
-char appname[256]
-nDLL; u32[nDLL]; nDLL x {u32 len; char[len]}; u32[nDLL]
-nReloc; u32 offset[nReloc]; u32 type[nReloc]; u32 value[nReloc]
-nStr; nStr x {len; chars}                (служебные строки/ошибки)
-codeSize; u8 code[codeSize]               (машинный код x86, грузится VirtualAlloc RWX)
-nFunc; u32 dllIndex[nFunc]; nFunc x {len; "C++ mangled name"}  -> table6
-nLit;  nLit x {len; chars}                (строковые литералы) -> table7
-n8; u8[n8*10]; n8 строк                   (в этих сборках n8=0)
-varSpaceSize; u32; nA; u32[nA]; u32[nA]
-nTail; u8 tail[nTail]
+src\BlackHelm\build.bat
 ```
-Типы релокаций (определены эмпирически, проверены дизассемблером):
-| type | value | смысл |
-|---|---|---|
-| 1 | индекс в table6 | адрес функции плагина (`mov ebx, F; call ebx`) |
-| 2 | индекс в table7 | указатель на строковый литерал |
-| 3 | смещение | адрес глобальной переменной в пространстве переменных |
-| 4 | число | непосредственная константа |
-| 5 | смещение в коде | адрес/цель перехода (для call/jmp/jcc — rel32) |
+Output: `src\BlackHelm\out\BlackHelm.dll` (x86, static CRT, no extra dependencies).
 
-`mov dword ptr [var_10], N` перед каждым оператором — **номер строки исходника BIMA** (debug-рантайм). Исходник BIMA v3.4 ~77 500 строк (публичный FPSC-Game.DBA — 64 236), 41 352 различных исполняемых строк.
+### 2. The engine that loads the DLL
+```
+python tools\patch_portalblock.py "<FPS Creator>\FPSC-Game.exe" build\FPSC-Game_portalblock.exe
+```
+Put the patched exe in place of the install's `FPSC-Game.exe` (keep the original) and `BlackHelm.dll` in the install
+root next to it. Door scripts that use `portalblock` need the patched engine; the stock one does not know the word.
 
-### FPI
-- Массив ключевых слов действий `actword$()` — переменная `var_31d`; заполняется в начале программы (пример: `passtosetup` @ код 0x11f45b, строка исходника 15046).
-- Числовые ID действий совпадают с константами публичного исходника (например `AIACTPASSTOSETUP = 1241 = 0x4d9`).
-- Диспетчер действий (`select aiactionseq().type`) — линейная цепочка `cmp eax, ID / je handler`, в v3.4 около кода 0x1916xx–0x1919xx.
+### 3. The game
+```
+python tools\fpsc_build.py --elevate --name MyGame --out builds ^
+    --level mapbank/mygame/level1.fpm --level mapbank/mygame/level2.fpm ^
+    --template tools\templates\slipgate_lightmapped.ini
+```
+- The engine needs administrator rights, so `--elevate` brings up a UAC prompt.
+- The script backs up the install's files before the build and restores them afterwards.
+- The built exe gets `gpu_exports`, `patch_leveladv` and `patch_plrstate` (turn the last two off with `--no-leveladv`
+  and `--no-plrstate`). `BlackHelm.dll` and `BlackHelm.ini` are put next to the exe.
+- The template must have a `[GAMEMAKE]` section, otherwise lightmaps are not computed.
 
-## Выводы по возможности доработки
-- Добавить новую FPI-команду **технически можно** бинарным патчем: формат программы известен полностью, код можно дописывать в конец блока со своими релокациями (свой «линкер»), а саму логику команды — писать на C++ в собственной DLL-плагине, добавив её в таблицу DLL/функций.
-- Полное восстановление исходника на DBPro в исходном виде невозможно (имён переменных и меток в бинарнике нет), но возможна **частичная реконструкция**: кодогенератор DBPro шаблонный, есть номера строк, имена функций плагинов, все строки и числовые константы; имена глобальных переменных можно восстанавливать сопоставлением с публичным FPSC-Game.DBA.
+More in `notes/06_standalone_build.md`.
 
-## Разборы задач
-- `notes/01_portals_doors.md` — порталы видны через закрытые двери: причина и варианты (патч обхода порталов в DBProBasic3DDebug.dll + FPI `portalblock`).
-- `notes/02_level_transition.md` — очистка памяти между уровнями и передача состояния игрока (FPI без патча / новые команды `saveplrstate`/`loadplrstate`).
-- `notes/03_portalblock_implementation.md` — реализованная команда `portalblock`: патч движка + BlackHelm.dll, как собирать, что проверено; v2 — закрытая дверь как окклюдер (`tools/occluder_sim.py`, `src/BlackHelm/test/occl_test.cpp`).
-- `notes/04_test_level.md` — тестовый уровень: копии сегментов дверей с `visportalmode` 2/3 (`tools/make_pm_segments.py`), подготовка собранной игры (`tools/prepare_test_build.py`), планировка и порядок проверки, результаты прогонов doortest и CloseContacts (visportalmode=2 граф порталов не меняет; `tools/door_portals.py` — какие двери имеют портал в F10-дампе).
-- `notes/05_map_editing.md` — работа с картами .fpm: формат, правила редактора, команды `--dump-map` / `--ascii-floor` / `--edit-map` в AltitudeEditor-cli (`C:\FPSC Maped`), проверка, тестовый уровень `mapbank\BlackHelm\doortest.fpm`.
-- `notes/06_standalone_build.md` — сборка standalone-игры без редактора: `tools/fpsc_build.py --elevate` (эмуляция IPC редактора FPSBUILDGAME/FPSEXCHANGE, бэкап/восстановление файлов установки), права админа и Runtime Error 8204, проверка результата. Пример: `builds/DoorTest/DoorTest.exe`.
-- `notes/07_gpu_selection.md` — игра рисует на встроенной AMD Radeon 610M, а не на RTX 5070: причина (dgVoodoo `Adapters = all`, адаптер 0 = AMD) и варианты исправления; `tools/gpu_check.ps1`, `tools/dxgi_adapters.py`.
-- `notes/08_findings.md` — notable findings: why the BSP makes no portals at most doors, build pitfalls ([GAMEMAKE], v3.4/v3.5, CRLF in setup.ini), Slipgate's F9, GPU, FPS.
-- `notes/keyword_tables_v35.json` — все ключевые слова FPI v3.5 с ID (`var_31d` — действия, `var_3a1` — условия).
-- `disasm_v35/engine_disasm.txt` — аннотированный дизассемблер v3.5 (основная рабочая версия).
+A game built in the editor can be brought to the same state by hand: patch its exe with the `tools\patch_*.py` scripts
+(`python tools\patch_leveladv.py in.exe out.exe`, the same for the others) and put `BlackHelm.dll` next to it.
 
-## Следующие шаги (план)
-1. Выяснить, каким exe собирается игра (v3.4 или v3.5) и как билд-процесс получает `Level.exe`.
-2. Найти парсер FPI (`_ai_dividetriggerblock`): как он ищет слово в `actword$` и размер массива.
-3. Написать сборщик `_virtual.dat` (pack) и проверить, что неизменённая пересборка даёт байт-в-байт тот же exe и запускается.
-4. Proof-of-concept: одна новая FPI-команда, реализованная в своей DLL.
+The engine disassembly (`disasm/`, `disasm_v35/`) and the unpacked engine files (`extracted/`) are not in the
+repository; `tools/parse_virtual.py` and `tools/build_disasm.py` rebuild them from your own copy of the exe
+(see `notes/00_exe_format.md`).
