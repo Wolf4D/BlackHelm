@@ -27,7 +27,7 @@ Result: <out>/<name>/<name>.exe + Files/ + setup.ini.
 import argparse, ctypes, ctypes.wintypes as wt, datetime, os, re, shutil, subprocess, sys, threading, time
 
 DEFAULT_INSTALL = r"C:\Program Files (x86)\The Game Creators\FPS Creator"
-BACKUP_ROOT = r"C:\BlackHelm\build_backup"
+BACKUP_ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build_backup")   # <repo>\build_backup
 HDR = 8                      # sizeof(tInterData) — data offsets start after it
 MAPSIZE = 1024 * 64          # big enough for every client (FPSEXCHANGE uses ~1.5K)
 MAPS = ["FPSBUILDGAME", "FPSEXCHANGE", "FPSTESTGAMEDIALOG"]
