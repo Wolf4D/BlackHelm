@@ -135,5 +135,12 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - Seen in a played session (`test\cc_lm2`, 19:02:52-53): from (931 460 -2778) to (693 396 -1232) within a second, then falling below the level. The user knew the bug from before BlackHelm's speedups.
 - The player is an ODE sphere, object 0xFFFE (`var_29c3`), mass 500. The script sets its velocity every frame, X and Z clamped to 60; ODE moves it (time runs 3x, one step per frame).
 - In the contact handler (`DBProODEDebug+0x6090`) contacts of object 0xFFFE get their own ERP of 1.1, and the world has no max correcting velocity. A deep overlap is therefore undone in one step, at any speed.
-- Reproduced by writing the position of a type 2 body (50 of them, mass 1, probably the characters) into the player: speeds 870-2260, 33-61 units in one step. With `plrpush=100` (`Script.inc`): about 100, sideways at most 6 units per step.
-- Which body did it in the played session is not known. `plrpush` also cuts steps faster than twice the limit and logs `player: thrown ...`.
+- Reproduced by writing the position of a type 2 body (50 of them, mass 1, probably the characters) into the player: speeds 870-2260, 33-61 units in one step.
+- Which body did it in the played session is not known.
+- First fix, ODE's own limit (contact max correcting velocity, world +0x44) = 100: stopped the throws, but the user could not jump at walls any more. Dropped.
+- Now (`plrpush=12`): a step longer than 12 units sideways (18 up, 48 down) is cut after the solver, and in contacts between the player and a movable body the depth is taken as 5 at most. Walls and floors keep the engine's behaviour. A cut is logged as `player: moved ...`.
+
+## Jumps next to a wall stop at once (2026-12-23)
+- An old engine bug: with the engine's own physics about half of the jumps at a wall rose 0-16 units instead of ~46.
+- The script compares the height after its volume cast with the wanted one and turns the speed around if it is lower by anything (v3.4: 0x686a5a and 0x6872e3, `y - wanted < 0 and speed > 5`). Next to a wall the cast lowers the player slightly.
+- `jumpfix=1` writes -1.5 in place of 0 at both places at run time (found by pattern). At one wall, 8 jumps per series: 4 and 6 good with 0, 8 with -1.5; with the final DLL 15 of 16 (one press did nothing).
