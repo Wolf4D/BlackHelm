@@ -14,6 +14,7 @@ static int g_texCache = 1, g_texFast = 1;
 static int g_texDisk = 1;
 typedef HRESULT (WINAPI* PSaveTex)(LPCSTR, DWORD, void*, const void*);
 static PSaveTex g_saveTex; static char g_tdDir[MAX_PATH]; static bool g_tdReady;
+static void TdReport(const char* why);   // TexDefault.inc
 static LONG g_tdHits, g_tdWrites, g_tdWriteFail; static double g_tdHitMs, g_tdWriteMs;
 static void TexNorm(LPCSTR in, char* out);
 static void LoadIoReport(); static void LoadIoFrame(); static void ModelLogReport();
@@ -43,7 +44,8 @@ static void TexDiskInit()
     g_tdReady = (GetFileAttributesA(g_tdDir) & FILE_ATTRIBUTE_DIRECTORY) != 0 && GetFileAttributesA(g_tdDir) != INVALID_FILE_ATTRIBUTES;
     Log("tex: disk cache %s at %s", g_tdReady ? "on" : "off (folder not made)", g_tdDir);
 }
-struct TexCacheE { DWORD hash; char path[MAX_PATH]; UINT w, h, mips; DWORD usage, fmt, pool, filt, mfilt, ck; void* tex; BYTE info[28]; };
+struct TexCacheE { DWORD hash; char path[MAX_PATH]; UINT w, h, mips; DWORD usage, fmt, pool, filt, mfilt, ck; void* tex; BYTE info[28]; char full[MAX_PATH]; DWORD fsize; unsigned long long chash; };
+static int g_texSame = 1; static LONG g_tsHits, g_tsRead; static double g_tsMs; static LONGLONG g_tsBytes;
 static TexCacheE* g_tc; static int g_tcN; static LONG g_tcHits, g_tcFast, g_tcSkip; static double g_tcFastMs; static LONG g_texLastLoadFrame;
 typedef HRESULT (WINAPI* PTexFile)(void*, LPCSTR, UINT, UINT, UINT, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, void*, void*, void**);
 typedef HRESULT (WINAPI* PTexMem)(void*, const void*, UINT, UINT, UINT, UINT, DWORD, DWORD, DWORD, DWORD, DWORD, DWORD, void*, void*, void**);
@@ -145,8 +147,59 @@ static void TexCacheFlush()
     LeaveCriticalSection(&g_texCs);
     if (g_tdReady) Log("tex: disk cache: %d loads served from it (%.0f ms), %d textures written (%.0f ms), %d write failures", g_tdHits, g_tdHitMs, g_tdWrites, g_tdWriteMs, g_tdWriteFail);
     if (n) Log("tex: cache emptied (%d textures, %d repeat loads served, %d dds copied as is (%d of them smaller level) in %.0f ms)", n, g_tcHits, g_tcFast, g_tcSkip, g_tcFastMs);
+    if (n) TdReport("after loading");
+    if (n && g_texSame) Log("tex: same contents under another name: %d textures shared (%.1f MB of files), %d compared in full, %.0f ms", g_tsHits, g_tsBytes / 1048576.0, g_tsRead, g_tsMs);
 }
 static void TexFrame() { if (g_tcN && g_frameTotal - g_texLastLoadFrame > 120) TexCacheFlush(); }
+static bool BmReadFile(LPCSTR p, BYTE** data, DWORD* n);   // BuildMips.inc
+#include "TexDefault.inc"
+// texsame (default 1): the same picture often lies in the game under several names (lightpost_01_D2.dds = 1seg_arch.dds =
+// 2seg_arch.dds). While the cache above is alive, a file of the same size, loaded with the same arguments as one already
+// loaded, is compared with it (a quick key, then byte by byte) and gets that texture (AddRef) if the contents are equal.
+static unsigned long long TexDataHash(const BYTE* d, DWORD n)
+{
+    unsigned long long h = 1469598103934665603ull ^ n; DWORD i = 0;
+    for (; i + 8 <= n; i += 8) { h = (h ^ *(const unsigned long long*)(d + i)) * 1099511628211ull; h ^= h >> 29; }
+    for (; i < n; i++) h = (h ^ d[i]) * 1099511628211ull;
+    return h ? h : 1;
+}
+static bool TexSameArgs(const TexCacheE& a, const TexCacheE& b)
+{
+    return a.w == b.w && a.h == b.h && a.mips == b.mips && a.usage == b.usage && a.fmt == b.fmt && a.pool == b.pool && a.filt == b.filt && a.mfilt == b.mfilt && a.ck == b.ck;
+}
+// 24 KB of the file (three places) as a quick key: only files with equal keys are read whole
+static unsigned long long TexSampleHash(LPCSTR path, DWORD size)
+{
+    HANDLE f = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0); if (f == INVALID_HANDLE_VALUE) return 0;
+    static BYTE b[24576]; DWORD n = 0; bool ok = true;
+    for (int i = 0; i < 3 && ok; i++)
+    {
+        DWORD rd = 0, at = size > sizeof b ? (DWORD)((unsigned long long)(size - 8192) * i / 2) : n; if (at >= size) break;
+        ok = SetFilePointer(f, at, 0, FILE_BEGIN) == at && ReadFile(f, b + n, 8192, &rd, 0); n += rd;
+    }
+    CloseHandle(f);
+    return ok ? TexDataHash(b, n) : 0;
+}
+// q: arguments, full path and size of the file about to be loaded; returns the index of an equal one in the cache or -1 (g_texCs held)
+static int TexFindSame(TexCacheE& q)
+{
+    int found = -1; BYTE* d = 0; DWORD n = 0;
+    for (int i = 0; i < g_tcN && found < 0; i++)
+    {
+        TexCacheE& e = g_tc[i];
+        if (e.fsize != q.fsize || !e.full[0] || !TexSameArgs(e, q)) continue;
+        if (!q.chash && !(q.chash = TexSampleHash(q.full, q.fsize))) return -1;
+        if (!e.chash && !(e.chash = TexSampleHash(e.full, e.fsize))) { e.full[0] = 0; continue; }
+        if (e.chash != q.chash) continue;
+        if (!d && !BmReadFile(q.full, &d, &n)) return -1;
+        BYTE* o = 0; DWORD on = 0; if (!BmReadFile(e.full, &o, &on)) { e.full[0] = 0; continue; }
+        g_tsRead++;
+        if (on == n && n == q.fsize && !memcmp(o, d, n)) found = i;
+        free(o);
+    }
+    free(d);
+    return found;
+}
 static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT mips, DWORD usage, DWORD fmt, DWORD pool, DWORD filt, DWORD mfilt, DWORD ck, void* info, void* pal, void** out)
 {
     TexInfo local; if (!info) info = &local; memset(info, 0, sizeof(TexInfo));
@@ -171,6 +224,24 @@ static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT m
         LeaveCriticalSection(&g_texCs);
     }
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
+    static TexCacheE q; memset(&q, 0, sizeof q);   // loads come from the game's main thread only
+    WIN32_FILE_ATTRIBUTE_DATA qa;
+    if (hash && g_texSame && usage == 0 && GetFileAttributesExA(file, GetFileExInfoStandard, &qa) && !qa.nFileSizeHigh && GetFullPathNameA(file, MAX_PATH, q.full, 0) < MAX_PATH)
+    {
+        q.w = w; q.h = h; q.mips = mips; q.usage = usage; q.fmt = fmt; q.pool = pool; q.filt = filt; q.mfilt = mfilt; q.ck = ck; q.fsize = qa.nFileSizeLow;
+        EnterCriticalSection(&g_texCs);
+        int i = TexFindSame(q);
+        if (i >= 0)
+        {
+            q.tex = g_tc[i].tex; q.hash = hash; strcpy(q.path, norm); memcpy(q.info, g_tc[i].info, sizeof(TexInfo));
+            ((IUnknown*)q.tex)->AddRef(); *out = q.tex; memcpy(info, q.info, sizeof(TexInfo)); g_tsHits++; g_tsBytes += q.fsize;
+            if (g_texLog) Log("tex: %s has the same contents as %s - shared", norm, g_tc[i].path);
+            if (g_tcN < 4096) { ((IUnknown*)q.tex)->AddRef(); g_tc[g_tcN++] = q; }
+        }
+        LeaveCriticalSection(&g_texCs);
+        g_tsMs += TexMs(t0);
+        if (i >= 0) { if (g_texLog) TexNote(file, TexMs(t0), (TexInfo*)info, fmt, (int)mips, filt, mfilt); return S_OK; }
+    }
     DWORD f2 = filt, m2 = mfilt; bool fast = false;
     if (g_texFast && g_imgInfo && file && usage == 0)
     {
@@ -199,7 +270,7 @@ static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT m
             BYTE saved[sizeof(TexInfo)]; DWORD rd = 0;
             BOOL ok = ReadFile(fi, saved, sizeof saved, &rd, 0) && rd == sizeof saved; CloseHandle(fi);
             TexInfo tmp;
-            if (ok && g_texFileOrig(dev, tdDds, w, h, mips, usage, fmt, pool, 1, 1, 0, &tmp, 0, out) == S_OK && *out)
+            if (ok && TdLoad(dev, tdDds, w, h, mips, usage, fmt, pool, 1, 1, 0, &tmp, 0, out) == S_OK && *out)
             {
                 memcpy(info, saved, sizeof saved); g_tdHits++; g_tdHitMs += TexMs(t0);
                 if (hash)
@@ -208,7 +279,7 @@ static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT m
                     if (!g_tc) g_tc = (TexCacheE*)calloc(4096, sizeof(TexCacheE));
                     if (g_tc && g_tcN < 4096)
                     {
-                        TexCacheE& e = g_tc[g_tcN++];
+                        TexCacheE& e = g_tc[g_tcN++]; e = q;
                         e.hash = hash; strcpy(e.path, norm); e.w = w; e.h = h; e.mips = mips; e.usage = usage; e.fmt = fmt; e.pool = pool;
                         e.filt = filt; e.mfilt = mfilt; e.ck = ck; e.tex = *out; ((IUnknown*)e.tex)->AddRef(); memcpy(e.info, info, sizeof(TexInfo));
                     }
@@ -219,7 +290,8 @@ static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT m
             }
         }
     }
-    HRESULT hr = g_texFileOrig(dev, file, w, h, mips, usage, fmt, pool, f2, m2, ck, info, pal, out);
+    // a load that goes to the disk cache is saved from the texture, so it stays MANAGED this once
+    HRESULT hr = (tdKey ? g_texFileOrig : TdLoad)(dev, file, w, h, mips, usage, fmt, pool, f2, m2, ck, info, pal, out);
     if (tdKey && hr == S_OK && *out && TexMs(t0) > 10)
     {
         LARGE_INTEGER w0; QueryPerformanceCounter(&w0);
@@ -252,7 +324,7 @@ static HRESULT WINAPI TexFileHook(void* dev, LPCSTR file, UINT w, UINT h, UINT m
         if (!g_tc) g_tc = (TexCacheE*)calloc(4096, sizeof(TexCacheE));
         if (g_tc && g_tcN < 4096)
         {
-            TexCacheE& e = g_tc[g_tcN++];
+            TexCacheE& e = g_tc[g_tcN++]; e = q;
             e.hash = hash; strcpy(e.path, norm); e.w = w; e.h = h; e.mips = mips; e.usage = usage; e.fmt = fmt; e.pool = pool;
             e.filt = filt; e.mfilt = mfilt; e.ck = ck; e.tex = *out; ((IUnknown*)e.tex)->AddRef(); memcpy(e.info, info, sizeof(TexInfo));
         }
@@ -392,7 +464,7 @@ static HRESULT WINAPI SurfFileHook(void* dst, const void* pal, const RECT* dr, L
     if (g_texLog) { char tag[MAX_PATH + 8]; _snprintf(tag, sizeof tag, "%s.surface", file ? file : "(null)"); TexNote(tag, TexMs(t0), (TexInfo*)inf, 0, 0, filt, 0); }
     return hr;
 }
-static void TexFirstFrame() { if (g_texLog && g_texN) TexReport("level loaded (first frame drawn)"); FsReport(); FxLoadReport(); LoadIoReport(); ModelLogReport(); if (g_surfCache) SurfStats("at first frame"); }
+static void TexFirstFrame() { if (g_texLog && g_texN) TexReport("level loaded (first frame drawn)"); FsReport(); FxLoadReport(); SsReport(); LoadIoReport(); ModelLogReport(); if (g_surfCache) SurfStats("at first frame"); }
 static void TexFramePublic() { TexFrame(); if (g_sfN && g_frameTotal - g_scLastFrame > 120) SurfFlush(); LoadIoFrame(); }
 static void TexInstall()
 {

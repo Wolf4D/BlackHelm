@@ -706,7 +706,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_existHot = GetPrivateProfileIntA("BlackHelm", "existhot", 100, ini);
         g_texLog = GetPrivateProfileIntA("BlackHelm", "texlog", 0, ini);
         g_texCache = GetPrivateProfileIntA("BlackHelm", "texcache", 1, ini);
-        g_texFast = GetPrivateProfileIntA("BlackHelm", "texfast", 1, ini);
+        g_texFast = GetPrivateProfileIntA("BlackHelm", "texfast", 1, ini); g_texSame = GetPrivateProfileIntA("BlackHelm", "texsame", 1, ini); g_texDefault = GetPrivateProfileIntA("BlackHelm", "texdefault", 1, ini); g_shShare = GetPrivateProfileIntA("BlackHelm", "shadershare", 0, ini);
         g_texDisk = GetPrivateProfileIntA("BlackHelm", "texdisk", 1, ini);
         g_buildMips = GetPrivateProfileIntA("BlackHelm", "buildmips", 1, ini); g_buildTex = GetPrivateProfileIntA("BlackHelm", "buildtex", 1, ini); g_buildVweap = GetPrivateProfileIntA("BlackHelm", "buildvweap", 1, ini);
         g_fileStats = GetPrivateProfileIntA("BlackHelm", "filestats", 0, ini);
@@ -725,7 +725,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_existCacheMs = GetPrivateProfileIntA("BlackHelm", "existcache", 0, ini);
         g_levelAdvFix = GetPrivateProfileIntA("BlackHelm", "leveladvfix", 1, ini);
         if (strstr(GetCommandLineA(), " -b"))   // standalone build: the engine builds the level (lightmapper writes textures) - no runtime caches or shortcuts here
-        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; }
+        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_texSame = 0; g_texDefault = 0; g_shShare = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; }
         Log("BlackHelm.dll loaded (log=%d debugkey=%d togglekey=0x%X dumpkey=0x%X zones=%d dedupe=%d)", g_log, g_debugKey, g_toggleKey, g_dumpKey, g_zones, g_dedupe);
         if (g_log) AddVectoredExceptionHandler(1, VehLog);
         if (g_levelAdvFix && !strstr(GetCommandLineA(), " -b")) LevelAdvFix();   // one leveladv= line in setup.ini (LevelAdv.inc)
@@ -738,6 +738,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
     else if (reason == DLL_PROCESS_DETACH)
     {
         BmReport();
+        TdReport("at exit");
         Log("process detach (%s)", reserved ? "process exit" : "FreeLibrary");
         if (reserved == NULL) RemoveHooks(); // FreeLibrary: restore original code
     }

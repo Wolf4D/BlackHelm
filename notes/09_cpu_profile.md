@@ -52,7 +52,8 @@ d3dx9_31 13%, d3d9/dgVoodoo 13%, драйвер NVIDIA 4%. В списке дв�
 
 ## dgVoodoo нужен
 - Без `D3D9.dll` dgVoodoo (родной D3D9 драйвера NVIDIA) тот же старт даёт 24 FPS вместо 62,
-  процессорная часть 38–43 мс. Обёртку оставлять.
+  процессорная часть 38–43 мс.
+- Update 2026-12-23: the old number was probably taken on the AMD; see the measurements at the end of this file. By default builds go without dgVoodoo (the author's decision), `--dgvoodoo DIR` adds it.
 
 ## Инструменты
 - Профайлер теперь показывает имена экспортов системных DLL и таблицу
@@ -423,3 +424,29 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - **buildvweap=1** (default, `BuildMips.inc`): when the build copies a `vweap.dbo`, the block is emptied in the copy. Conditions: only matrix keys, every animated limb exists in the model, frame 0 equals the limb matrix within 0.001. Otherwise the copy is kept and the log says why.
 - Test `rundll32 BlackHelm.dll,BH_VweapTest <folder>` on copies of the install's 10 models: only pistol226 changes, 7,103,387 -> 180,931 bytes, identical to the file tried in the game. Damaged and altered copies are kept.
 - Not tested yet: a full game build with this DLL.
+
+## Who holds the memory; equal textures (`texsame`, 2026-12-23, test\cc_lm2, RTX)
+- Method: a small debugger with breakpoints on the returns of `NtAllocateVirtualMemory`/`NtFreeVirtualMemory` (32-bit ntdll) records the call stack for every committed page; no DLL hooks.
+- Private 1606 MB by the first module on the stack: D3D9.dll (dgVoodoo) 368, nvwgf2um 345, Basic3D 275, dsound 180, winmmbase 55 (called by dsound), exe 68, d3d11 47, DBProCore 44, d3dx9_31 34, amdxx32 11, sound plugin 9, not traced 73.
+- Textures lie twice: dgVoodoo's own copy (`+8DFF9`, 232 MB) and the driver's (`nvwgf2um +4A218F`, 311 MB, buffers included).
+- 1350-1436 heap blocks of 44120 bytes (60 MB): not shaders (`shadershare` shares 507 of 592 and their number stays). The stack is d3dx9_31 `+104976` = `BeginStateBlock` (vtable +0xF0) during effect creation -> dgVoodoo.
+- All-zero pages: 196 MB, 128 MB of them in RAM. Largest: one dsound buffer 50.5 MB, dgVoodoo 35, DBProCore 21, the exe 20, d3d11 and d3dx 12 each.
+- `incident.wav` (music of the loading screen, 24-bit) stays in memory after loading: 24 MB (1567 -> 1543 with a 0.1 s file in its place).
+- **texsame=1**: 45 textures shared (72 MB of files). Private 1602/1616 without, 1558/1567 with. Fixed-camera shots differ no more than two runs without it (0.02-0.04% of pixels).
+- **shadershare=1**: -13..-16 MB, off by default.
+- DXT compression of 51 uncompressed textures (130 MB of files) was only compared by eye: PSNR 37-50 dB on 8 samples.
+
+## Textures without dgVoodoo's copy (`texdefault`, 2026-12-23, test\cc_lm2)
+- `TexDefault.inc`: MANAGED textures loaded from files are created in the DEFAULT pool (615 of them). `LockRect` on one loads the file again into a SYSTEMMEM texture and locks that; after a write it is copied back with `UpdateTexture`.
+- Private memory, one run each: RTX 1563 -> 1190 and 1589 -> 1211 MB; CC_LM2.exe 1664 -> 1196 MB. Free address space on the RTX 1037 -> 1456 MB; below 2 GB unchanged (~40 MB).
+- Loading: texture uploads 0.75 -> 2.9 s, the level is ready 2-3 s later. FPS at the fixed camera 71.7 -> 76.2 (RTX, one run each), so not slower.
+- Shots of the same frame differ by 0.03-0.06% of pixels, two shots of one run by 0.01%.
+- Readers: 170 read-only locks while loading, the logged callers all BlackHelm itself (GlassDoor); no write locks.
+- Minimize/restore twice and Alt+Enter twice: the game goes on, no `Reset` from the engine. Without dgVoodoo (system d3d9.dll, D3D9.dll renamed): private 1667 -> 1197 MB, minimize/restore works, shots equal. The device is windowed (`GetPresentParameters`); for a full-screen device of the system D3D9 the option turns itself off (that branch is not tested).
+- Not tested: playing the level through, level changes, other levels. Default 0.
+- The minimize test made Windows add `HIGHDPIAWARE` for CC_LM2_rtx.exe (AppCompatFlags\Layers), which changes the game's resolution; the entry was removed.
+- Address space below 2 GB (dgVoodoo, texdefault=1): used 649 MB private, 287 DLLs, 87 mapped; reserved but not used 952 MB; free 43 MB. Reservations of 8 MB and more by owner: NVIDIA 128, AMD driver 98 (0 used), BlackHelm for d3dx 128 + 96 (12 + 0 used), thread stacks 366 (the exe header asks for 10 MB each: 40 such threads, 406 MB in all, 1.6 MB really used, the deepest 112 KB).
+- dgVoodoo against the system D3D9, both with texdefault=1, RTX, 1920x1080. Heavy view (1532,659,-3219, yaw 290), order d-n-n-d, 14 s each: dgVoodoo 78.4 / 77.8 FPS, system 81.9 / 79.8. Full camera turn at (1360,700,-3845), 36 s, one run each: 98.1 against 94.4. Level ready in 18-19 against 17 s. The GPU is mostly idle (10-38%): the CPU sets the limit, ~7 of ~12 ms per frame are outside `Sync` (script and game logic).
+- The same heavy view on the AMD (CC_LM2.exe), order d-n-n-d, 9 s each: dgVoodoo 30.7 / 30.8 FPS, system D3D9 25.9 / 24.8 (CPU part 38-40 ms, the driver waits inside `Sync`). This looks like the "24 FPS, 38-43 ms without dgVoodoo" of 2026-12-09. `fxnosave=0`, or `unisort`, `fxreuse` and `skippostuniverse` off, do not slow the RTX down without dgVoodoo.
+- Thread stacks: changing the header in memory from BlackHelm.dll reaches only 9 of 41 threads (the rest start before the DLL). `tools/patch_stack.py` changes the exe file. With 2 MB: stacks 416 -> 88 MB, free below 2 GB at DLL load 726 -> 996 MB, after loading 71 -> 141 MB, free in all 1544 -> 1790 MB (RTX, dgVoodoo, texdefault=1, one run each); shots equal; works on both GPUs. Part of `fpsc_build.py` since 2026-12-23 (`--no-stack` turns it off).
+- Play session by the author, 2026-12-23 14:56, 70 s with loading (RTX, system D3D9, texdefault=1, 2 MB stacks): exit code 0, no errors, private 1171-1182 MB after loading without growth, free below 2 GB 185-195 MB. FPS after loading 63 on average, 40 at least (11:35 session with dgVoodoo: 64 and 34 over 206 s). At 400+ draws 46 against 55 FPS, 6 and 11 seconds of data, different fights; 2.8 of the 4 ms are outside `Sync`.

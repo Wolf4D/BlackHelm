@@ -127,6 +127,10 @@ caches on, the lightmapper produced broken lightmaps.
   `vweap.dbo`, the animation block of the copy is emptied (`buildvweap=1`). It is done only if the first frame equals the
   model's own pose, so the weapon stays where it was in the hand; otherwise the file is kept and the log says why. Source
   files are not touched. Process memory after loading CloseContacts: 1937 → 1604 MB.
+- **The same picture under several names.** `lightpost_01_D2.dds`, `1seg_arch.dds` and `2seg_arch.dds` are one file, and the
+  engine loads each as its own texture. The texture hook compares a file with the loaded ones of the same size and load
+  arguments (a quick key, then byte by byte) and returns the texture already made (`texsame=1`; CloseContacts: 45 textures,
+  about −50 MB, 0.2 s of checks, the picture is the same).
 - **What limits a level.** The exe is large address aware, so the process has 4 GB, but d3dx only works with memory below
   2 GB, and that part is nearly full after loading (see `d3dxheap`/`d3dxpool` in ENGINE.md). Copies of a character share
   their animation (`CloneShared`); each one adds only its geometry, 0.2–0.3 MB.
@@ -188,6 +192,10 @@ python tools\fpsc_build.py --elevate --name MyGame --out builds ^
 - The script backs up the install's files before the build and restores them afterwards.
 - The built exe gets `gpu_exports`, `patch_leveladv` and `patch_plrstate` (turn the last two off with `--no-leveladv`
   and `--no-plrstate`). `BlackHelm.dll` and `BlackHelm.ini` are put next to the exe.
+- `patch_stack` gives each thread 2 MB of address space for its stack instead of 10 (`--no-stack` turns it off): about
+  250 MB more free addresses in the 4 GB.
+- dgVoodoo is not put into the game. `--dgvoodoo DIR` copies `D3D9.dll` and `dgVoodoo.conf` from that folder: no gain on an
+  RTX 5070, 31 FPS against 25 on an integrated Radeon 610M.
 - `buildmips`, `buildtex` and `buildvweap` run inside the build when `BlackHelm.dll` is in the install root; what they did is
   in the install's `BlackHelm.log`.
 - The template must have a `[GAMEMAKE]` section, otherwise lightmaps are not computed.

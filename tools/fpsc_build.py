@@ -189,6 +189,18 @@ def relaunch_elevated(a):
     return code.value
 
 
+DGVOODOO_FILES = ("D3D9.dll", "dgVoodoo.conf")
+
+
+def dgvoodoo_missing(folder):
+    return [n for n in DGVOODOO_FILES if not os.path.isfile(os.path.join(folder, n))]
+
+
+def put_dgvoodoo(folder, game_dir):
+    for n in DGVOODOO_FILES:
+        shutil.copy2(os.path.join(folder, n), os.path.join(game_dir, n))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True, help="game/exe name without .exe")
@@ -207,11 +219,18 @@ def main():
     ap.add_argument("--no-plrstate", action="store_true", help="do not apply patch_plrstate.py to the built exe")
     ap.add_argument("--no-gpu-exports", action="store_true",
                     help="do not add NvOptimusEnablement/AmdPowerXpressRequestHighPerformance to the exe")
+    ap.add_argument("--no-stack", action="store_true",
+                    help="keep the engine's 10 MB of address space per thread stack (default: 2 MB, patch_stack.py)")
+    ap.add_argument("--dgvoodoo", metavar="DIR",
+                    help="put dgVoodoo (D3D9.dll + dgVoodoo.conf from DIR) beside the exe; off by default: no gain on "
+                         "an RTX, about 20%% more FPS on an integrated AMD")
     ap.add_argument("--log", help=argparse.SUPPRESS)
     a = ap.parse_args()
     if a.elevate and not ctypes.windll.shell32.IsUserAnAdmin():
         sys.exit(relaunch_elevated(a))
 
+    if a.dgvoodoo and dgvoodoo_missing(a.dgvoodoo):
+        sys.exit(f"--dgvoodoo: not in {a.dgvoodoo}: {', '.join(dgvoodoo_missing(a.dgvoodoo))}")
     inst = os.path.abspath(a.install)
     files = os.path.join(inst, "Files")
     levels = [l.replace("/", "\\") for l in a.level]
@@ -334,6 +353,14 @@ def main():
                 log("plrstate patch: FPI saveplrstate / loadplrstate")
             except (SystemExit, Exception) as e:
                 log(f"WARNING plrstate patch not applied: {e}")
+        if ok and not a.no_stack:
+            # last change of the exe: 2 MB of address space per thread stack instead of 10 (patch_stack.py)
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            try:
+                import patch_stack
+                log("stack patch: %d -> %d KB of address space per thread" % patch_stack.patch_file(exe))
+            except (SystemExit, Exception) as e:
+                log(f"WARNING stack patch not applied: {e}")
         # patched engine (portalblock / BlackHelm) in the install: the built exe loads BlackHelm.dll - put it beside
         bh_dll = os.path.join(inst, "BlackHelm.dll")
         if ok and os.path.isfile(bh_dll):
@@ -344,6 +371,9 @@ def main():
                 with open(gini, "w", encoding="ascii", newline="") as fh:
                     fh.write("[BlackHelm]\r\nlog=1\r\n")
             log("BlackHelm.dll (+ BlackHelm.ini) put beside the game exe")
+        if ok and a.dgvoodoo:
+            put_dgvoodoo(a.dgvoodoo, os.path.join(out_parent, a.name))
+            log("dgVoodoo (D3D9.dll + dgVoodoo.conf) put beside the game exe")
         bh_log = os.path.join(inst, "BlackHelm.log")
         if os.path.isfile(bh_log):
             for line in open(bh_log, encoding="cp1251", errors="replace").read().splitlines()[bh_log_start:]:

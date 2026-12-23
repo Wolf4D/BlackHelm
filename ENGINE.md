@@ -100,7 +100,7 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
 - The DBPro core spins `PeekMessage` ~2100 times per frame; the script centres the cursor every frame (`SetCursorPos`), which
   produces `WM_MOUSEMOVE` (`peekthrottle`, `samecursor`, `peekframe`).
 - Every frame the script checks that `water\Bubble.png` and `post-depthoffield.fx` exist (~75 µs per check) — `existhot`.
-- dgVoodoo (D3D9 → D3D11) is a must: without it the same machine gives 24 FPS instead of 62.
+- dgVoodoo (D3D9 → D3D11): on the RTX no real difference now (78 FPS against 80–82 without it), on the integrated AMD it gives 31 FPS against 25 (heavy view, 2026-12-23). Not put into builds by default; `fpsc_build.py --dgvoodoo DIR` adds it.
 - The integrated AMD Radeon 610M is adapter 0, so without the hint exports the game renders on it, not on the RTX.
 
 ## 4. Level loading
@@ -133,6 +133,9 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
   no sharing. CloseContacts: 42 sets, 277 MB of it unused animation of `pistol226` (fixed by `buildvweap`).
 - Characters themselves share their animation: `CloneShared` keeps one set of keys per model (after a temporary full copy);
   each copy has its own geometry, 0.2–0.3 MB. A key takes 132 bytes (time, matrix, interpolation matrix) per bone and frame.
+- Who allocates the memory (CloseContacts, RTX, private 1606 MB): dgVoodoo `D3D9.dll` 368, NVIDIA driver 345 (nearly every texture lies in both),
+  Basic3D 275, sound 244 (`dsound` 180, `winmmbase` 55, the plugin 9), the exe with script data 68, `d3d11` 47, `DBProCore` 44, `d3dx9_31` 34.
+- d3dx makes a state block (`BeginStateBlock`) for effect passes; each costs 44 KB in dgVoodoo: ~1400 blocks, 60 MB.
 
 ## 5. BlackHelm.dll
 
@@ -169,6 +172,9 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `infocache` | 1 | `D3DXGetImageInfoFromFileA` answers from memory; failures only for the duration of the load: 0.53 → 0.12 s |
 | `uniread` | 1 | the `universe.dbu` loader (Basic3D +0x40B40) reads the file in one call instead of 349,000 reads of 4–12 bytes: −0.4 s; a patch of three instructions in that function, not a ReadFile hook |
 | `levelzip` | 1 | `levelN.zip` is not unpacked into `testlevel` again if the archive is the same and the files are untouched (marker `bh_levelzip.txt`): −1 s; `2` — call log only |
+| `texsame` | 1 | a texture file with the same contents as one already loaded (another name, same arguments) → AddRef of that texture; works while `texcache` is alive |
+| `texdefault` | 1 | textures from files go to the DEFAULT pool, without dgVoodoo's system copy (about −380 MB in CloseContacts); locks are answered from the file. The engine's device is windowed (borderless), so minimizing does not lose it, with dgVoodoo or the system D3D9; with a full-screen device of the system D3D9 the option turns itself off |
+| `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |
 | `surfcache` | 1 | a non-DDS image the engine loads into a surface (`D3DXLoadSurfaceFromFileA`, weapon model JPGs per mip level) is decoded once: −0.4 s; `surfcheck=N` — byte comparison of the first N |
 | `modellog` | 0 | diagnostics: time of each `load object` and the textures inside |
 | `buildmips` | 1 | during a game build, DDS files without mips get a full chain (hook of `CopyFileA` in `DBProFileDebug`) |

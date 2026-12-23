@@ -67,6 +67,41 @@ static void ShFxBegin(const char* file)
     for (int i = 0; i < g_shFxN; i++) if (!_stricmp(g_shFxName[i], b)) { g_shFx = i; return; }
     if (g_shFxN < 2048) { g_shFxName[g_shFxN] = _strdup(b); g_shFx = g_shFxN++; } else g_shFx = -1;
 }
+// shadershare (default 0; 1 = on): every effect copy makes its own shader objects from the same bytecode (235 effects from 45 files in
+// CloseContacts), and the layers below (dgVoodoo, the driver) keep memory for each. Shaders cannot be changed after
+// creation, so a second CreateVertexShader / CreatePixelShader with equal bytecode returns the first object (AddRef).
+// One reference per distinct shader is kept while the device lives.
+struct SsE { DWORD hash, size; void* p; DWORD* code; };
+static int g_shShare = 0; static SsE* g_ss[2]; static int g_ssN[2], g_ssCap[2]; static LONG g_ssHits[2]; static void* g_ssDev; static CrShFn g_ssOrig[2];
+static HRESULT SsCreate(IDirect3DDevice9* d, const DWORD* fn, void** out, int k)
+{
+    UINT n = fn && out && d == g_ssDev ? g_shSize(fn) : 0;
+    if (!n) return g_ssOrig[k](d, fn, out);
+    DWORD h = 2166136261u; for (UINT i = 0; i < n / 4; i++) h = (h ^ fn[i]) * 16777619u;
+    for (int i = 0; i < g_ssN[k]; i++)
+    {
+        SsE& e = g_ss[k][i];
+        if (e.hash == h && e.size == n && !memcmp(e.code, fn, n)) { ((IUnknown*)e.p)->AddRef(); *out = e.p; g_ssHits[k]++; return S_OK; }
+    }
+    HRESULT r = g_ssOrig[k](d, fn, out);
+    if (r != S_OK || !*out) return r;
+    if (g_ssN[k] == g_ssCap[k]) { int c = g_ssCap[k] ? g_ssCap[k] * 2 : 256; SsE* p = (SsE*)realloc(g_ss[k], c * sizeof(SsE)); if (!p) return r; g_ss[k] = p; g_ssCap[k] = c; }
+    SsE e = { h, n, *out, (DWORD*)malloc(n) }; if (!e.code) return r;
+    memcpy(e.code, fn, n); ((IUnknown*)e.p)->AddRef(); g_ss[k][g_ssN[k]++] = e;
+    return r;
+}
+static HRESULT __stdcall SsCrVS(IDirect3DDevice9* d, const DWORD* fn, void** out) { return SsCreate(d, fn, out, 0); }
+static HRESULT __stdcall SsCrPS(IDirect3DDevice9* d, const DWORD* fn, void** out) { return SsCreate(d, fn, out, 1); }
+static void SsInstall(void* dev)
+{
+    if (!g_shShare || !dev || g_ssDev) return;
+    if (HMODULE m = GetModuleHandleA("d3dx9_31.dll")) g_shSize = (ShSizeFn)GetProcAddress(m, "D3DXGetShaderSize");
+    if (!g_shSize) return;
+    void** vt = *(void***)dev; g_ssOrig[0] = (CrShFn)vt[91]; g_ssOrig[1] = (CrShFn)vt[106]; g_ssDev = dev;
+    void* a = OvPatch(vt, 91, (void*)SsCrVS); void* b = OvPatch(vt, 106, (void*)SsCrPS);
+    Log("shadershare: shader creation hooked (vs %d, ps %d)", a != 0, b != 0);
+}
+static void SsReport() { if (g_ssDev) Log("shadershare: vertex shaders %d distinct, %d repeats shared; pixel shaders %d distinct, %d repeats shared", g_ssN[0], g_ssHits[0], g_ssN[1], g_ssHits[1]); }
 static const ShRec* ShFind(void* p) { if (!p) return 0; for (int i = g_shN - 1; i >= 0; i--) if (g_sh[i].p == p) return &g_sh[i]; return 0; }
 static const char* ShFxOf(void* p) { const ShRec* r = ShFind(p); return !p ? "-" : !r ? "?" : r->fx < 0 ? "(not from an effect file)" : g_shFxName[r->fx]; }
 static int ObjIdOf(void* o);             // Render.inc
