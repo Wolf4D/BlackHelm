@@ -347,7 +347,7 @@ def main():
         bh_log = os.path.join(inst, "BlackHelm.log")
         if os.path.isfile(bh_log):
             for line in open(bh_log, encoding="cp1251", errors="replace").read().splitlines()[bh_log_start:]:
-                if "buildmips:" in line:
+                if "buildmips:" in line or "buildvweap:" in line:
                     log("  " + line[13:])
         rc = 0 if ok else 2
     finally:

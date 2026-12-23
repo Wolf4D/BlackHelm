@@ -128,6 +128,12 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
   23,000 of them for files that do not exist (`GetImageFileExist` tries variants), `GetTextureCore` asks twice in a row.
 - Real file I/O is small (~10 k opens, ~0.4 s) — the time goes into d3dx processing and system calls.
 
+### Memory
+- Held weapons: for each character the script loads the `vweap.dbo` of every active gun with `load object` (lines 43438–43466),
+  no sharing. CloseContacts: 42 sets, 277 MB of it unused animation of `pistol226` (fixed by `buildvweap`).
+- Characters themselves share their animation: `CloneShared` keeps one set of keys per model (after a temporary full copy);
+  each copy has its own geometry, 0.2–0.3 MB. A key takes 132 bytes (time, matrix, interpolation matrix) per bone and frame.
+
 ## 5. BlackHelm.dll
 
 The DLL (x86, MSVC 2022, `src/BlackHelm`, built with `build.bat`) is loaded by the engine through `load dll` (the `portalblock` patch) and
@@ -167,12 +173,13 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `modellog` | 0 | diagnostics: time of each `load object` and the textures inside |
 | `buildmips` | 1 | during a game build, DDS files without mips get a full chain (hook of `CopyFileA` in `DBProFileDebug`) |
 | `buildtex` | 1 | during a build, model textures in JPG/BMP become DDS (next to the model in the build), and the name in the `.dbo` copy changes to `.dds`; pixels are byte-identical to what the engine builds. In-place test: `rundll32 BlackHelm.dll,BH_TexTest <Files folder>` |
+| `buildvweap` | 1 | during a build, the unused animation is removed from the copy of each `vweap.dbo` (weapon held by a character) if frame 0 equals the model pose. In-place test: `rundll32 BlackHelm.dll,BH_VweapTest <folder>` |
 | `profile`, `profilesec`, `profilems`, `profilefocus` | 0, 3, 1, — | sampling profiler of the main thread; `profilefocus=Module.dll:export` — breakdown inside one command |
 | `diag`, `fxlog`, `texlog`, `filestats` | 0 | diagnostics |
 | `shot`, `shotname`, `benchcam`, `autocapture`, `autodump`, `dumpraw`, `portallist` | — | frame shots (BMP), test camera, frame capture, graph dumps |
 
 **In build mode** (` -b` on the command line) all runtime speed-ups are forced off; only
-`buildmips` and `buildtex` work. With the texture caches on, the lightmapper produced broken lightmaps (blurry blobs instead of wall textures).
+`buildmips`, `buildtex` and `buildvweap` work. With the texture caches on, the lightmapper produced broken lightmaps (blurry blobs instead of wall textures).
 
 ### What the DLL must not do
 - **Hook kernel file calls** (`CreateFileA`, `ReadFile`, `SetFilePointer`, `CloseHandle`) in plugin import tables:

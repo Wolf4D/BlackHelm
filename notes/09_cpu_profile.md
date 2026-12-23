@@ -414,3 +414,12 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Heavy view (`benchcam=1532,659,-3219,290`, RTX, 3 pairs, 15 s each): `Sync` 5.76/5.49/5.27 -> 5.21/5.03/4.98 ms, CPU 12.18/11.74/11.87 -> 11.46/11.45/11.38 ms, 74.6/76.8/76.0 -> 78.3/78.7/79.1 FPS. Shots against the unsorted run: 0.014-0.033% pixels differ by >8 (two unsorted runs: 0.009-0.015%).
 - `diag=1`: 249 static pieces per frame (lists 104/90/55/0); of the 158 with an effect only 24 begin the effect, 134 continue the open one.
 - Default 0 in code until checked in play; on in `test\cc_lm2\BlackHelm.ini`. Objects are not covered (they are drawn by `DrawObject`, and identical `.fx` files give separate effect copies per object, see `fxmap` above).
+
+## Held weapon models without animation (`buildvweap`, 2026-12-23)
+- `modellog=1` on test\cc_lm2: 588 object loads, 426.4 MB of files. With a `pistol226\vweap.dbo` without animation: 149.1 MB. The difference, 277.3 MB, is 42 copies of 6.6 MB.
+- Cause: script lines 43438-43466 load the `vweap.dbo` of every active gun for each character. No playback command on these objects was found in the disassembly; the other `vweap.dbo` have an empty animation block (code 2, 8 zero bytes).
+- Memory after loading (CC_LM2.exe without the GPU exports, one run each): private 1937 -> 1604 MB, working set 1856 -> 1521 MB, free address space ~1118 -> 1455 MB. Free below 2 GB stays ~50 MB. About 56 MB of the gain is more than the file data and may be run-to-run difference.
+- On the RTX (CC_LM2_rtx.exe, light file only): 1666 MB. The pistol in the monsters' hands looks right (checked by the author).
+- **buildvweap=1** (default, `BuildMips.inc`): when the build copies a `vweap.dbo`, the block is emptied in the copy. Conditions: only matrix keys, every animated limb exists in the model, frame 0 equals the limb matrix within 0.001. Otherwise the copy is kept and the log says why.
+- Test `rundll32 BlackHelm.dll,BH_VweapTest <folder>` on copies of the install's 10 models: only pistol226 changes, 7,103,387 -> 180,931 bytes, identical to the file tried in the game. Damaged and altered copies are kept.
+- Not tested yet: a full game build with this DLL.

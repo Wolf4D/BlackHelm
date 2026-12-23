@@ -109,6 +109,11 @@ caches on, the lightmapper produced broken lightmaps.
   At build time such textures are also converted to DDS next to the model, and the texture name inside the `.dbo` copy
   is changed to `.dds`; the pixels are byte-identical to what the engine builds (`buildtex=1`; the game's device runs
   x87 in single precision, so the conversion does the same with `_controlfp(_PC_24)`).
+- **Every character loads its own copies of the held weapon models.** The engine calls `load object` on the `vweap.dbo` of
+  every active gun for each character, with nothing shared, and never plays the animation in it. `pistol226` carries the
+  whole first-person animation there (6.6 MB of keys, 0.18 MB of model): 42 copies, 277 MB in CloseContacts. Fix, at
+  build time: the animation block of the `vweap.dbo` copy is emptied, but only if its first frame equals the model's own
+  pose (`buildvweap=1`; process memory 1937 → 1604 MB).
 - **DDS files without mips.** ~575 DDS files with a single level were downscaled and given a mip chain by d3dx on every
   load. Fix, at build time: the `CopyFileA` hook in `DBProFileDebug` builds the full chain for each such DDS copied into
   the game (top level unfiltered, lower levels with d3dx defaults, as the game did at load); the file is replaced only if

@@ -4,3 +4,4 @@ EXPORTS
     BH_PortalBlockCount
     BH_MipsTest
     BH_TexTest
+    BH_VweapTest
