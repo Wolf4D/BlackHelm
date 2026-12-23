@@ -489,3 +489,8 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Short: 71 s played, 42 usable seconds, mean CPU 19.4 ms. Regression with draws and slow drift, bootstrap error, ms per frame:
 - `animkey` -2.0 +-0.7 (all of it in `Sync`: -2.0 +-0.3); `odesleep` -2.0 +-0.8 (outside `Sync` -1.8 +-0.6); `cores` -1.1 +-1.0 (`Sync` -0.9 +-0.4), direction only.
 - So none of the three slows the fight down. In the heavier parts 38-50 FPS while switching.
+
+### Skinning with SSE (2026-12-23)
+- `skinfast=1` (`Skin.inc`) replaces `DBProBasic3DDebug+0x2F3A4`. Both versions run on the same meshes, taking turns to be first: 1849-vertex meshes 89.3 -> 17.5 us, ~50-vertex ones 4.7 -> 1.5 us. Largest difference: position 0.000015 (coordinates up to 193), normals below 0.000001.
+- Not measured in a fight yet.
+- `odesleep` is on by default since this date (the user's decision).

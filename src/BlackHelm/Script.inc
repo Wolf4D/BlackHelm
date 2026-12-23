@@ -23,11 +23,11 @@ static void __cdecl SetVec4Hook(int id, DWORD x, DWORD y, DWORD z, DWORD w)
     v[0] = x; v[1] = y; v[2] = z; v[3] = w;
 }
 
-// odesleep (trial, default 0): the script calls ODE_SetGravity for every physics object in every frame, and the command wakes the body
+// odesleep (default 1): the script calls ODE_SetGravity for every physics object in every frame, and the command wakes the body
 // even when nothing changes, so bodies at rest never fall asleep and the contact solver works on them all the time.
-// With 1 a call that changes nothing does not wake; every 32 frames a sleeping body is woken for 6 steps, so that one whose support is gone falls.
+// A call that changes nothing does not wake; every 32 frames a sleeping body is woken for 6 steps, so that one whose support is gone falls.
 typedef void (__cdecl* SetGravFn)(int, int);
-static BYTE* g_osTramp = 0; static HMODULE g_osMod = 0; static LONG g_osKept = 0, g_osWoken = 0; static int g_odeSleep = 0;
+static BYTE* g_osTramp = 0; static HMODULE g_osMod = 0; static LONG g_osKept = 0, g_osWoken = 0; static int g_odeSleep = 1;
 static void __cdecl SetGravHook(int id, int on)
 {
     BYTE* a = *(BYTE**)((BYTE*)g_osMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_osMod + 0x7C430), *body = 0;
