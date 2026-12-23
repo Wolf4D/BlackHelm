@@ -144,3 +144,10 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - An old engine bug: with the engine's own physics about half of the jumps at a wall rose 0-16 units instead of ~46.
 - The script compares the height after its volume cast with the wanted one and turns the speed around if it is lower by anything (v3.4: 0x686a5a and 0x6872e3, `y - wanted < 0 and speed > 5`). Next to a wall the cast lowers the player slightly.
 - `jumpfix=1` writes -1.5 in place of 0 at both places at run time (found by pattern). At one wall, 8 jumps per series: 4 and 6 good with 0, 8 with -1.5; with the final DLL 15 of 16 (one press did nothing).
+
+## Player stuck in the airlock doorway, CC_LM2 (2026-12-23, open)
+- Reported by the user at (1645 621 -3504), in the plane of `Airlock_doors` (1650 600 -3501, `airlock_door_remote.fpi`, opened with E at the switch at 1995 652 -3646). Cause not found yet.
+- The closed door is a body of its own (ODE id 10286 in these runs, type 2, 4 units thick); it is gone while the door is open, and it was not there when the user stood in the doorway.
+- Closed door: a player put inside it is pushed out in every variant. Open door, no enemies: 47 of 48 walks from that very point go through (24 with all changes, 24 with the engine alone); the one miss was a half-second delay.
+- With the enemies that come through the doorway (type 1 bodies) the way is blocked with the changes and without them alike.
+- `plrstuck=1` logs the cause for the next play test.

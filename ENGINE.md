@@ -179,6 +179,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `odesleep` | 1 | `ODE_SetGravity`, called by the script for every physics object in every frame, no longer wakes bodies at rest |
 | `plrpush` | 12 | bug fix: the most units physics may move the player sideways in one step; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
 | `jumpfix` | 1 | bug fix: a jump right next to a wall is no longer taken for a head bump and stopped |
+| `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
 | `skinfast` | 1 | characters' meshes are deformed by their bones with SSE (`Skin.inc`); 2 = run the old and the new one, log the largest difference and both times |
 | `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |

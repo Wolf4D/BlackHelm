@@ -80,12 +80,42 @@ typedef void* (__cdecl* OdeGeomBodyFn)(void*);
 static const DWORD kPpCalls[2] = { 0x636D, 0x669A };   // both dJointCreateContact calls of the contact handler
 static BYTE* g_ppTramp = 0; static BYTE* g_ppFn = 0; static HMODULE g_ppMod = 0; static float g_plrPush = 12;
 static const BYTE kStepHead[7] = { 0x55, 0x8B, 0xEC, 0x83, 0x7D, 0x08, 0x00 };
+// plrstuck=1 (test only): logs what holds the player when a movement key is down and he stays in place for half a second
+static int g_plrStuck = 0; static char g_psHit[400]; static int g_psLen = 0;
+static void PsContact(BYTE* c, BYTE* other)
+{
+    int id = -1, type = -1; BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430);
+    for (; a < e; a += 220) if (*(BYTE**)(a + 8) == other) { id = *(int*)(a + 0x10); type = *(int*)(a + 0x68); break; }
+    float* n = (float*)(c + 0x3C); if (fabsf(n[1]) > 0.7f || g_psLen > 330) return;
+    g_psLen += _snprintf(g_psHit + g_psLen, sizeof g_psHit - 1 - g_psLen, " [id %d type %d normal %.1f %.1f %.1f depth %.1f]", id, type, n[0], n[1], n[2], *(float*)(c + 0x4C));
+}
+static void PsStep(BYTE* body, const float* want)
+{
+    static float at[3]; static DWORD since = 0, said = 0; float* p = (float*)(body + 0x98); DWORD t = GetTickCount(), pid = 0;
+    GetWindowThreadProcessId(GetForegroundWindow(), &pid);
+    bool key = pid == GetCurrentProcessId() && ((GetAsyncKeyState('W') | GetAsyncKeyState('A') | GetAsyncKeyState('S') | GetAsyncKeyState('D')) & 0x8000);
+    if (!key || !since || fabsf(p[0] - at[0]) + fabsf(p[2] - at[2]) > 4) { memcpy(at, p, 12); since = t; }
+    else if (t - since > 500 && t - said > 700)
+    {
+        said = t; char near_[400]; int n = 0; near_[0] = 0;
+        for (BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430); a < e && n < 330; a += 220)
+        {
+            BYTE* b = *(BYTE**)(a + 4); if (!b || b == body) continue; float* q = (float*)(b + 0x98);
+            if (fabsf(q[0] - p[0]) < 70 && fabsf(q[2] - p[2]) < 70 && fabsf(q[1] - p[1]) < 90)
+                n += _snprintf(near_ + n, sizeof near_ - 1 - n, " [id %d type %d at %.0f %.0f %.0f]", *(int*)(a + 0x10), *(int*)(a + 0x68), q[0], q[1], q[2]);
+        }
+        Log("player: stuck at (%.1f %.1f %.1f), script speed %.0f %.0f %.0f, touches%s, near%s", p[0], p[1], p[2], want[0], want[1], want[2], g_psLen ? g_psHit : " nothing", n ? near_ : " nobody");
+    }
+    g_psLen = 0; g_psHit[0] = 0;
+}
+
 static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dContact: depth +0x4C, geoms +0x50, +0x54
 {
     BYTE* g1 = *(BYTE**)(c + 0x50), *g2 = *(BYTE**)(c + 0x54), *a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430);
     for (; a < e; a += 220) if (*(int*)(a + 0x10) == 0xFFFE)
     {
         BYTE* me = *(BYTE**)(a + 8), *other = g1 == me ? g2 : g2 == me ? g1 : 0; if (!other) break;
+        if (g_plrStuck) PsContact(c, other);
         if (*(float*)(c + 0x4C) > 5 && ((OdeGeomBodyFn)((BYTE*)g_ppMod + 0xEFC5))(other)) *(float*)(c + 0x4C) = 5;
         break;
     }
@@ -97,7 +127,7 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
     if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); return; }
     BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *body = 0;
     for (; a < e; a += 220) if (*(int*)(a + 0x10) == 0xFFFE) { body = *(BYTE**)(a + 4); break; }   // the player's sphere
-    float o[3]; if (body) memcpy(o, body + 0x98, 12);
+    float o[3], want[3]; if (body) { memcpy(o, body + 0x98, 12); memcpy(want, body + 0xE8, 12); }
     ((OdeStepFn)g_ppTramp)(world, dt);
     if (!body) return;
     float* p = (float*)(body + 0x98), *v = (float*)(body + 0xE8), side = g_plrPush, up = 1.5f * side, down = 4 * side;
@@ -109,6 +139,7 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
         if (dy > up) { v[1] *= up / dy; p[1] = o[1] + up; cut = true; }
         if (dy < -down) { v[1] *= -down / dy; p[1] = o[1] - down; cut = true; }
     }
+    if (g_plrStuck) PsStep(body, want);
     static DWORD tick = 0; DWORD now = GetTickCount();
     if (cut && now - tick > 1000) { tick = now; Log("player: moved %.0f sideways and %.0f up in one step at (%.0f %.0f %.0f), held back", d, dy, o[0], o[1], o[2]); }
 }
