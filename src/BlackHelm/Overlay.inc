@@ -6,6 +6,8 @@
 #pragma intrinsic(_ReturnAddress)
 
 static bool g_overlay = false;
+static bool g_frameHook = true;    // count frames (Present hook) without the overlay too: the load caches, glass doors and per-frame shortcuts need it; off in build mode
+static bool g_drawHooks = false;   // draw call counters: only for the overlay, the frame capture and diag
 static volatile DWORD g_mainTid = 0;   // render thread (Present caller), used by Profiler.inc
 static int g_ovScale = 3;
 typedef HRESULT(__stdcall* PresentFn)(IDirect3DDevice9*, const RECT*, const RECT*, HWND, const RGNDATA*);
@@ -579,7 +581,7 @@ static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const R
 // called from the hooks about once per tick: (re)install the Present hook when the device appears or changes
 static void OvEnsure()
 {
-    if (!g_overlay) return;
+    if (!g_overlay && !g_frameHook) return;
     static DWORD last = 0; DWORD t = GetTickCount();
     if (t - last < 1000 && g_ovVtbl) return;
     last = t;
@@ -599,15 +601,18 @@ static void OvEnsure()
     VirtualProtect(&vt[17], sizeof(void*), old, &old);
     g_ovVtbl = vt;
     void* o;
+    if (g_drawHooks)
+    {
     if ((o = OvPatch(vt, 37, (void*)HkSRT)) != 0) g_oSRT = (SRTFn)o;
     if ((o = OvPatch(vt, 81, (void*)HkDP)) != 0) g_oDP = (DPFn)o;
     if ((o = OvPatch(vt, 82, (void*)HkDIP)) != 0) g_oDIP = (DIPFn)o;
     if ((o = OvPatch(vt, 83, (void*)HkDPUP)) != 0) g_oDPUP = (DPUPFn)o;
     if ((o = OvPatch(vt, 84, (void*)HkDIPUP)) != 0) g_oDIPUP = (DIPUPFn)o;
+    }
     if (g_ovDiag)
         for (int i = 0; i < SC_N; i++) if ((o = OvPatch(vt, kScSlot[i], kScHook[i])) != 0) g_scOrig[i] = o;
     g_ovDev = dev;
     if (g_ovDiag) SfInstall(vt);
     g_ovDev = dev;
-    Log("overlay: Present hooked (device %p, vtable %p)", dev, vt);
+    Log("overlay: Present hooked (device %p, vtable %p), text %s, draw counters %s", dev, vt, g_overlay ? "on" : "off", g_drawHooks ? "on" : "off");
 }
