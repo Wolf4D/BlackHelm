@@ -478,3 +478,9 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - **What ODE computes:** CloseContacts has 137 bodies; 86 were never asleep, 74 of these lie still. The solver is `QuickStep` (`SOR_LCP` at `DBProODEDebug+0x286BF`, 20 iterations, unoptimized build), called for each body or small group separately. ODE has auto-disable on (3 units/s, 20 steps), but `ODE_SetGravity` (`+0x3900`) calls `dBodyEnable` (`+0xCDA5`) every time, and the script calls it for each object every frame.
 - `odesleep=1`: a call that changes nothing does not wake. Every 32 frames a sleeping body is woken for 6 steps, so that it falls if its support is gone. Not played yet: lifts with things on them, barrels, shot objects.
 - 11 awake bodies fall without end (300-1500 units/s) in this level: probably objects outside the floor. Not looked into.
+
+### First fight with the profiler (2026-12-23, `cores` + `fastvec` + `odesleep`)
+- The user saw nothing wrong with objects, but the game felt slower. In the fight 28-42 FPS, CPU 23-35 ms (`Sync` 12-19, outside 10-17), 300-490 draws. No earlier fight was recorded, so there is nothing to compare with. The profiler costs 0.35 ms per frame in the heavy view (2 runs each).
+- Calm -> fight, ms per frame: `Sync` 5.7 -> 15.7, everything else grows much less (`ODE_Update` 0.4, AI 0.3).
+- Inside `Sync` in the fight: ~19-24% is animation (`DBProBasic3DDebug+0x265CC`), nearly all of it one loop, `+0x25BC0`: the matrix key of each bone is searched from key 0 (132-byte keys; the start index `anim+0x138` is read but only ever set to 0). Next ~11-13% is skinning on the CPU (`+0x2F3A4`: x87, one matrix multiply per vertex per bone; not touched yet).
+- `animkey=1` (`Anim.inc`): bisection, then the original computes the matrix from that key. Check mode on load: 0 differences (195 keys walked on average). Expected gain ~3 ms per fight frame, **not measured**: without a fight the characters do not animate.

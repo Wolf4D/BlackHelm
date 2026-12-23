@@ -507,6 +507,7 @@ static bool IsCallTo(BYTE* at, BYTE* target)
 #include "Render.inc"
 #include "Cores.inc"
 #include "Script.inc"
+#include "Anim.inc"
 static int g_cores = 1, g_fastVec = 1;
 
 static void InstallHooks()
@@ -524,6 +525,7 @@ static void InstallHooks()
     ModelLogInstall(m);
     RenderInstall(g_base);
     ScriptInstall(g_fastVec != 0);
+    AnimInstall(g_base);
     BYTE* box = g_base + RVA_BOXTEST;
     BYTE* c1 = g_base + RVA_CALL1;
     BYTE* c2 = g_base + RVA_CALL2;
@@ -554,7 +556,7 @@ static void InstallHooks()
 
 static void RemoveHooks()
 {
-    RenderRemove(g_base); ScriptRemove();
+    RenderRemove(g_base); ScriptRemove(); AnimRemove();
     if (g_fxOrig) { void* dummy; HookIat(g_base, "d3dx9_31.dll", "D3DXCreateEffectFromFileA", (void*)g_fxOrig, &dummy); }
     if (!g_hooked) return;
     WriteCode(g_base + RVA_CALL1, g_saved1, 5);
@@ -728,9 +730,9 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
           g_benchOn = sscanf(b, "%f,%f,%f,%f", &g_bench[0], &g_bench[1], &g_bench[2], &g_bench[3]) >= 3; }
         g_existCacheMs = GetPrivateProfileIntA("BlackHelm", "existcache", 0, ini);
         g_levelAdvFix = GetPrivateProfileIntA("BlackHelm", "leveladvfix", 1, ini);
-        g_cores = GetPrivateProfileIntA("BlackHelm", "cores", 1, ini); g_fastVec = GetPrivateProfileIntA("BlackHelm", "fastvec", 1, ini); g_odeSleep = GetPrivateProfileIntA("BlackHelm", "odesleep", 0, ini);
+        g_cores = GetPrivateProfileIntA("BlackHelm", "cores", 1, ini); g_fastVec = GetPrivateProfileIntA("BlackHelm", "fastvec", 1, ini); g_odeSleep = GetPrivateProfileIntA("BlackHelm", "odesleep", 0, ini); g_animKey = GetPrivateProfileIntA("BlackHelm", "animkey", 1, ini);
         if (strstr(GetCommandLineA(), " -b"))   // standalone build: the engine builds the level (lightmapper writes textures) - no runtime caches or shortcuts here
-        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_texSame = 0; g_texDefault = 0; g_shShare = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; g_frameHook = false; g_uniSort = 0; g_frOn = 0; g_skipPostUni = 0; g_cores = 0; g_fastVec = 0; g_odeSleep = 0; }
+        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_texSame = 0; g_texDefault = 0; g_shShare = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; g_frameHook = false; g_uniSort = 0; g_frOn = 0; g_skipPostUni = 0; g_cores = 0; g_fastVec = 0; g_odeSleep = 0; g_animKey = 0; }
         g_drawHooks = g_overlay || g_debugKey || g_autoCap > 0 || g_ovDiag;
         Log("BlackHelm.dll loaded (log=%d debugkey=%d togglekey=0x%X dumpkey=0x%X zones=%d dedupe=%d)", g_log, g_debugKey, g_toggleKey, g_dumpKey, g_zones, g_dedupe);
         if (g_log) AddVectoredExceptionHandler(1, VehLog);
