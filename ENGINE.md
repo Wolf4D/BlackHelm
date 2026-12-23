@@ -174,6 +174,9 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `levelzip` | 1 | `levelN.zip` is not unpacked into `testlevel` again if the archive is the same and the files are untouched (marker `bh_levelzip.txt`): −1 s; `2` — call log only |
 | `texsame` | 1 | a texture file with the same contents as one already loaded (another name, same arguments) → AddRef of that texture; works while `texcache` is alive |
 | `texdefault` | 1 | textures from files go to the DEFAULT pool, without dgVoodoo's system copy (about −380 MB in CloseContacts); locks are answered from the file. The engine's device is windowed (borderless), so minimizing does not lose it, with dgVoodoo or the system D3D9; with a full-screen device of the system D3D9 the option turns itself off |
+| `cores` | 1 | processors with several groups of cores and an L3 for each (AMD, two chiplets): the game is kept on the group with the least work of other programs, checked every 5 s (`Cores.inc`) |
+| `fastvec` | 1 | `SetVector4` (~5400 calls per frame) in one short function; gain within noise |
+| `odesleep` | 0 | trial: `ODE_SetGravity`, called by the script for every physics object in every frame, no longer wakes bodies at rest |
 | `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |
 | `surfcache` | 1 | a non-DDS image the engine loads into a surface (`D3DXLoadSurfaceFromFileA`, weapon model JPGs per mip level) is decoded once: −0.4 s; `surfcheck=N` — byte comparison of the first N |
 | `modellog` | 0 | diagnostics: time of each `load object` and the textures inside |

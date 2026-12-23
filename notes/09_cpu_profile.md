@@ -471,3 +471,10 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Profile of the same view (2 ms sampling): `Sync` 52%, ODE leaf 17% (`ODE_Update` 6.7%), `SetVector4` 6.7%, `GetStaticVolumeCast` + `GetStaticRayCast` 4.9%, AI 1.8%.
 - `SetVector4` (`DBProVectorsDebug+0x5C20`): checks the type (`+0x10D0`), then looks the vector up in a list (`+0x7560`), for each of ~5430 calls per frame.
 - Inside `Sync`: the loops over all ~11 500 meshes (`Basic3D +0x1E34`, `+0x5A04`) read two flags in each mesh; ~18% of `Sync` samples. The uploader `+0x1FCC` locks the whole vertex buffer with flags 0 (`Lock`, vtable +0x2C) for each mesh whose flag `+0x3E9` is set: ~8% of `Sync`, more with animated characters (not measured).
+
+### Done from this list (2026-12-23)
+- Runs differ from each other by 2-5 FPS, so small gains are only visible when switched inside one run. Heavy view, 4 rounds, n 12-13 s each: all off 65.3 FPS (CPU 14.78 ms); affinity to half 2 70.8 (13.61); CPU sets half 2 69.6 (13.88); `fastvec` 65.9 (14.63, noise); `odesleep` 72.2 (13.39); affinity + `fastvec` + `odesleep` 76.8 (12.52).
+- `cores=1` (`Cores.inc`): with 5 busy programs put on its half the game moved to the other one after ~8 s, and back when the load changed sides.
+- **What ODE computes:** CloseContacts has 137 bodies; 86 were never asleep, 74 of these lie still. The solver is `QuickStep` (`SOR_LCP` at `DBProODEDebug+0x286BF`, 20 iterations, unoptimized build), called for each body or small group separately. ODE has auto-disable on (3 units/s, 20 steps), but `ODE_SetGravity` (`+0x3900`) calls `dBodyEnable` (`+0xCDA5`) every time, and the script calls it for each object every frame.
+- `odesleep=1`: a call that changes nothing does not wake. Every 32 frames a sleeping body is woken for 6 steps, so that it falls if its support is gone. Not played yet: lifts with things on them, barrels, shot objects.
+- 11 awake bodies fall without end (300-1500 units/s) in this level: probably objects outside the floor. Not looked into.
