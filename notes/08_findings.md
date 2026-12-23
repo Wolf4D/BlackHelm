@@ -151,3 +151,13 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - Closed door: a player put inside it is pushed out in every variant. Open door, no enemies: 47 of 48 walks from that very point go through (24 with all changes, 24 with the engine alone); the one miss was a half-second delay.
 - With the enemies that come through the doorway (type 1 bodies) the way is blocked with the changes and without them alike.
 - `plrstuck=1` logs the cause for the next play test.
+
+## Jumps lost at random, or started in the air (2026-12-23)
+- User report: jumps sometimes do nothing, sometimes throw the player up. All of it is in the engine script; `jumpfix` now covers three faults. Addresses below: v3.4 listing; the test exe has the same code shifted, so the DLL finds it by pattern.
+- Head bump limit 0 instead of a real distance (section above).
+- 0x686977: in the frame a jump starts, the first of two ground tests asks "speed < 0 and floor below" with the speed from before the jump (0 give or take a trifle), clears "jumping" (var_20b3), and 0x68d7fa then cuts the speed from 84 to 10. Now it reads the present speed.
+- 0x684303: the start condition is "speed > about -0.1" and no floor is asked for. Walking makes the speed -1..-3, so short presses were lost; at the top of a jump the speed passes 0, so a jump can start in the air. Now: within 4 units of the height of the last floor contact, at most 0.5 s ago.
+- Test (60 ms presses while walking in the hall): engine alone 16 presses, 6 without a jump, 4 cut at once; with the fix 44 of 44 good.
+- Not a fault: at the start spot no jump works until the player has walked away (var_255d = 128 there, set by the level or the engine).
+- Still open: the user was seen 123 units above the floor at (1636 -3478), a jump gives 86. In the tests heights of 114-146 came from the stairs near z=-3100, with the engine alone too. A jump started in the air was not caught in a test. `plrstuck=1` logs such rises.
+- The throw test ends with the player pushed under the floor by a heavy object put inside him; it did so before `jumpfix` got its last two parts as well.

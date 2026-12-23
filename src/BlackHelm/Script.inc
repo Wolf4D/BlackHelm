@@ -42,6 +42,13 @@ static void __cdecl SetGravHook(int id, int on)
 // jumpfix (default 1): while the player moves up, the script turns his speed around (a head bump) when the height after its volume cast is below
 // the wanted one by anything at all: "if y - wanted < 0 and speed > 5 then speed = speed * -1", in two places. Next to a wall the cast lowers
 // him by a trifle, and about every second jump ended at once. The limit is made -1.5 units: a real ceiling takes more than that away.
+// Second fault, on any floor: in the frame a jump starts, the first of the two places also asks "speed < 0 and floor below" = standing, which
+// ends the jump, and it uses the speed from before the jump. For a standing player that is 0 give or take a trifle, so jumps were lost at random
+// (speed 84 set, then cut to 10). It is given the present speed instead (84 in a jump); the second place already skips a jump's first frames.
+// Third fault: a jump may start when "speed > -0.1", floor or no floor. Walking makes the speed -1..-3 now and then, so short presses were lost,
+// and at the top of a jump the speed passes 0, so a second jump could start in the air. The condition reads g_jumpGo instead: 0 while the
+// player is within 4 units of the height at which he last touched a floor, at most half a second ago (while walking he floats 1-2 units above
+// the floor for longer than 80 ms at a time), else -1000.
 // The game's code has no fixed address, so the two places are looked for once, in the first physics step.
 static int g_jumpFix = 1;
 static bool JfMatch(const BYTE* p)      // -1 = any byte (addresses)
@@ -50,6 +57,36 @@ static bool JfMatch(const BYTE* p)      // -1 = any byte (addresses)
         0xB8,0,0,0,0, 0x50, 0xA1,-1,-1,-1,-1, 0x50, 0xBB,-1,-1,-1,-1, 0xFF,0xD3 };
     for (int i = 0; i < sizeof k / sizeof *k; i++) if (k[i] >= 0 && p[i] != k[i]) return false;
     return true;
+}
+static float g_jumpGo = 0; static DWORD g_floorAt = 0; static float g_floorY = 0; static bool g_jumpGoOn = false;
+static bool JfStart(BYTE* p, DWORD speed)   // speed = address of the script's measured vertical speed; the jump condition is up to 0x6000 before p
+{
+    static const short k[] = { 0x50, 0xA1,-2,-2,-2,-2, 0x50, 0xBB,-1,-1,-1,-1, 0xFF,0xD3, 0x5B, 0xA3,-1,-1,-1,-1, 0x58, 0xB8,1,0,0,0, 0x50, 0xA1,-1,-1,-1,-1,
+        0x8B,0xD8, 0x5A, 0xB8,0,0,0,0, 0x3B,0xDA, 0x0F,0x94,0xC0, 0xA3,-1,-1,-1,-1, 0xB8,0,0,0,0, 0x50, 0xA1,-1,-1,-1,-1 };
+    BYTE* at = 0; int n = 0;
+    for (BYTE* q = p - 0x6000; q < p - 0x100; q++)
+    {
+        if (*q != 0x50 || *(DWORD*)(q + 2) != speed) continue;
+        bool ok = true; for (int i = 0; ok && i < sizeof k / sizeof *k; i++) ok = k[i] < 0 || q[i] == k[i];
+        if (ok) { at = q + 2; n++; }
+    }
+    if (n != 1) return false;
+    float* go = &g_jumpGo; g_jumpGoOn = true; WriteCode(at, &go, 4); return true;
+}
+static bool JfGround(BYTE* p)           // p = the first head bump place; its ground test is a little before it
+{
+    static const short k[] = { 0xB8,0,0,0,0, 0x50, 0xBB,-1,-1,-1,-1, 0xFF,0xD3, 0x5B, 0xA3,-1,-1,-1,-1 };                                  // 0 as a float
+    static const short e[] = { 0xA1,-1,-1,-1,-1, 0x50, 0xA1,-1,-1,-1,-1, 0x50, 0xBB,-1,-1,-1,-1, 0xFF,0xD3, 0x5B, 0xA3,-1,-1,-1,-1, 0x58, 0xB8,1,0,0,0, 0x50, 0xA1 };
+    BYTE* at = 0; int n = 0;
+    for (BYTE* q = p - 0x180; q < p - 0x40; q++)
+    {
+        bool ok = true; for (int i = 0; ok && i < sizeof k / sizeof *k; i++) ok = k[i] < 0 || q[i] == k[i];
+        for (int i = 0; ok && i < sizeof e / sizeof *e; i++) ok = e[i] < 0 || q[19 + i] == e[i];
+        if (ok) { at = q + 19 + 7; n++; }
+    }
+    if (n != 1) return false;
+    if (!JfStart(p, *(DWORD*)at)) Log("player: jump condition not found, left as it is");
+    DWORD now = *(DWORD*)(p + 7); WriteCode(at, &now, 4); return true;       // p + 7: address of the present vertical speed
 }
 static void JumpFix()
 {
@@ -62,7 +99,7 @@ static void JumpFix()
     }
     if (n != 2) { Log("player: head bump check not found (%d places), jumps left as they are", n); return; }
     float lim = -1.5f; for (int i = 0; i < 2; i++) WriteCode(at[i], &lim, 4);
-    Log("player: jumps next to walls fixed");
+    Log("player: jumps fixed (head bump%s)", JfGround(at[0] - 27) ? ", start of a jump" : " only, ground test not found");
 }
 
 // plrpush (default 12, 0 = off): the most units the physics may move the player sideways in one step. His sphere has a radius of ~21:
@@ -106,6 +143,11 @@ static void PsStep(BYTE* body, const float* want)
         }
         Log("player: stuck at (%.1f %.1f %.1f), script speed %.0f %.0f %.0f, touches%s, near%s", p[0], p[1], p[2], want[0], want[1], want[2], g_psLen ? g_psHit : " nothing", n ? near_ : " nobody");
     }
+    // a rise of more than 95 above the last floor (a jump gives 86), and what pushed him on the way: touches of bodies that raised his speed
+    static char push[200]; static int pl = 0; static bool high = false; float vy = *(float*)(body + 0xEC);
+    if (t - g_floorAt < 60) { pl = 0; push[0] = 0; high = false; }
+    else if (vy > want[1] + 5 && pl < 150) pl += _snprintf(push + pl, sizeof push - 1 - pl, " [%.0f -> %.0f at height %.0f]", want[1], vy, p[1] - g_floorY);
+    if (!high && p[1] - g_floorY > 95) { high = true; Log("player: high, %.0f above the last floor at (%.0f %.0f %.0f), pushed up%s", p[1] - g_floorY, p[0], p[1], p[2], pl ? push : " never"); }
     g_psLen = 0; g_psHit[0] = 0;
 }
 
@@ -116,7 +158,9 @@ static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dCon
     {
         BYTE* me = *(BYTE**)(a + 8), *other = g1 == me ? g2 : g2 == me ? g1 : 0; if (!other) break;
         if (g_plrStuck) PsContact(c, other);
-        if (*(float*)(c + 0x4C) > 5 && ((OdeGeomBodyFn)((BYTE*)g_ppMod + 0xEFC5))(other)) *(float*)(c + 0x4C) = 5;
+        BYTE* mine = *(BYTE**)(a + 4);           // contact point +0x2C, normal +0x3C
+        if (mine && fabsf(*(float*)(c + 0x40)) > 0.5f && *(float*)(c + 0x30) < *(float*)(mine + 0x9C)) { g_floorAt = GetTickCount(); g_floorY = *(float*)(mine + 0x9C); }
+        if (g_plrPush > 0 && *(float*)(c + 0x4C) > 5 && ((OdeGeomBodyFn)((BYTE*)g_ppMod + 0xEFC5))(other)) *(float*)(c + 0x4C) = 5;
         break;
     }
     return ((OdeContactFn)((BYTE*)g_ppMod + 0xD388))(world, group, c);
@@ -124,6 +168,11 @@ static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dCon
 static void __cdecl OdeStepHook(BYTE* world, float dt)
 {
     static bool first = true; if (first) { first = false; if (g_jumpFix) JumpFix(); }
+    if (g_jumpGoOn)
+    {
+        BYTE* q = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *z = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *b = 0; for (; q < z; q += 220) if (*(int*)(q + 0x10) == 0xFFFE) { b = *(BYTE**)(q + 4); break; }
+        g_jumpGo = b && GetTickCount() - g_floorAt <= 500 && fabsf(*(float*)(b + 0x9C) - g_floorY) < 4 ? 0.0f : -1000.0f;
+    }
     if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); return; }
     BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *body = 0;
     for (; a < e; a += 220) if (*(int*)(a + 0x10) == 0xFFFE) { body = *(BYTE**)(a + 4); break; }   // the player's sphere
@@ -150,9 +199,8 @@ static void PlrPushInstall()
     BYTE* t = (BYTE*)VirtualAlloc(0, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!t) return;
     memcpy(t, f, 7); t[7] = 0xE9; *(int*)(t + 8) = (int)(f + 7 - (t + 12)); g_ppTramp = t; g_ppFn = f; g_ppMod = m;
     BYTE p[5]; p[0] = 0xE9; *(int*)(p + 1) = (int)((BYTE*)OdeStepHook - (f + 5)); WriteCode(f, p, 5);
-    if (g_plrPush <= 0) return;
     for (int i = 0; i < 2; i++) { BYTE* cs = (BYTE*)m + kPpCalls[i]; p[0] = 0xE8; *(int*)(p + 1) = (int)((BYTE*)OdeContactHook - (cs + 5)); WriteCode(cs, p, 5); }
-    Log("player: physics moves him sideways by %.0f in a step at most", g_plrPush);
+    if (g_plrPush > 0) Log("player: physics moves him sideways by %.0f in a step at most", g_plrPush);
 }
 static const BYTE kVec[8] = { 0x83, 0xEC, 0x10, 0x56, 0x8B, 0x74, 0x24, 0x18 }, kGrav[5] = { 0x56, 0x8B, 0x74, 0x24, 0x08 };
 static void ScriptRemove()
