@@ -694,8 +694,8 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_dxPoolMB = GetPrivateProfileIntA("BlackHelm", "d3dxpool", 96, ini);
         g_fxLog = GetPrivateProfileIntA("BlackHelm", "fxlog", 0, ini) != 0;
         g_fxMap = GetPrivateProfileIntA("BlackHelm", "fxmap", 0, ini);
-        g_uniSort = GetPrivateProfileIntA("BlackHelm", "unisort", 0, ini);
-        g_frOn = g_uniSort ? GetPrivateProfileIntA("BlackHelm", "fxreuse", 0, ini) : 0;
+        g_uniSort = GetPrivateProfileIntA("BlackHelm", "unisort", 1, ini);
+        g_frOn = g_uniSort ? GetPrivateProfileIntA("BlackHelm", "fxreuse", 1, ini) : 0;
         g_diag = GetPrivateProfileIntA("BlackHelm", "diag", 0, ini) != 0; g_ovDiag = g_diag;
         g_peekThrottleUs = GetPrivateProfileIntA("BlackHelm", "peekthrottle", 1000, ini);
         g_sameCursor = GetPrivateProfileIntA("BlackHelm", "samecursor", 1, ini);
@@ -717,7 +717,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_animOnce = GetPrivateProfileIntA("BlackHelm", "animonce", 1, ini);
         g_postPass = GetPrivateProfileIntA("BlackHelm", "postpass", 0, ini);
         g_shotSec = GetPrivateProfileIntA("BlackHelm", "shot", 0, ini); GetPrivateProfileStringA("BlackHelm", "shotname", "a", g_shotName, sizeof g_shotName, ini);
-        g_skipPostUni = GetPrivateProfileIntA("BlackHelm", "skippostuniverse", 0, ini);
+        g_skipPostUni = GetPrivateProfileIntA("BlackHelm", "skippostuniverse", 1, ini);
         g_skipUniCam = GetPrivateProfileIntA("BlackHelm", "postcamera", 3, ini);
         { char b[64] = ""; GetPrivateProfileStringA("BlackHelm", "benchopen", "", b, sizeof b, ini); extern float g_benchOpen[4]; if (*b) sscanf(b, "%f,%f,%f,%f", &g_benchOpen[0], &g_benchOpen[1], &g_benchOpen[2], &g_benchOpen[3]); }
         { char b[64] = ""; GetPrivateProfileStringA("BlackHelm", "benchcam", "", b, sizeof b, ini);
@@ -725,7 +725,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_existCacheMs = GetPrivateProfileIntA("BlackHelm", "existcache", 0, ini);
         g_levelAdvFix = GetPrivateProfileIntA("BlackHelm", "leveladvfix", 1, ini);
         if (strstr(GetCommandLineA(), " -b"))   // standalone build: the engine builds the level (lightmapper writes textures) - no runtime caches or shortcuts here
-        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_texSame = 0; g_texDefault = 0; g_shShare = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; g_frameHook = false; }
+        { g_texCache = g_texFast = g_texDisk = g_fxCache = 0; g_texSame = 0; g_texDefault = 0; g_shShare = 0; g_infoCache = 0; g_urOn = 0; g_lzMode = 0; g_surfCache = 0; g_existHot = 0; g_existCacheMs = 0; g_fxNoSave = 0; g_effCache = 0; g_skipHidden = 0; g_animOnce = 0; g_frameHook = false; g_uniSort = 0; g_frOn = 0; g_skipPostUni = 0; }
         g_drawHooks = g_overlay || g_debugKey || g_autoCap > 0 || g_ovDiag;
         Log("BlackHelm.dll loaded (log=%d debugkey=%d togglekey=0x%X dumpkey=0x%X zones=%d dedupe=%d)", g_log, g_debugKey, g_toggleKey, g_dumpKey, g_zones, g_dedupe);
         if (g_log) AddVectoredExceptionHandler(1, VehLog);

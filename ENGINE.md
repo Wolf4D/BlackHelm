@@ -159,9 +159,9 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `skiphidden` | 1 | hidden objects do not compute matrices |
 | `effcache` | 1 | skips unchanged `SetEffectConstantV` |
 | `animonce` | 1 | object animation once per frame |
-| `skippostuniverse`, `postcamera` | 0 in code (1 in test ini), 3 | do not draw static geometry a second time for the post-processing camera |
+| `skippostuniverse`, `postcamera` | 1, 3 | do not draw static geometry a second time for the post-processing camera |
 | `fxnosave` | 4 | effects do not save sampler states (`1` — green screen, do not use) |
-| `unisort`, `fxreuse` | 0, 0 in code (1, 1 in `test\cc_lm2` ini) | level static geometry is drawn after the portal walk, sorted by effect; neighbouring pieces with the same effect do not restart it (heavy view: `Sync` 5.5 → 5.1 ms) |
+| `unisort`, `fxreuse` | 1, 1 | level static geometry is drawn after the portal walk, sorted by effect; neighbouring pieces with the same effect do not restart it (heavy view: `Sync` 5.5 → 5.1 ms) |
 | `fxmap` | 0 | diagnostics: an F9 capture labels each draw call with its effect file and object number |
 | `statemgr`, `postpass` | 0 | experiments with no gain |
 | `d3dxheap`, `d3dxpool` | 128, 96 | memory reserved below 2 GB for d3dx (against out of memory on effects) |
