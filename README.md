@@ -109,11 +109,6 @@ caches on, the lightmapper produced broken lightmaps.
   At build time such textures are also converted to DDS next to the model, and the texture name inside the `.dbo` copy
   is changed to `.dds`; the pixels are byte-identical to what the engine builds (`buildtex=1`; the game's device runs
   x87 in single precision, so the conversion does the same with `_controlfp(_PC_24)`).
-- **Every character loads its own copies of the held weapon models.** The engine calls `load object` on the `vweap.dbo` of
-  every active gun for each character, with nothing shared, and never plays the animation in it. `pistol226` carries the
-  whole first-person animation there (6.6 MB of keys, 0.18 MB of model): 42 copies, 277 MB in CloseContacts. Fix, at
-  build time: the animation block of the `vweap.dbo` copy is emptied, but only if its first frame equals the model's own
-  pose (`buildvweap=1`; process memory 1937 → 1604 MB).
 - **DDS files without mips.** ~575 DDS files with a single level were downscaled and given a mip chain by d3dx on every
   load. Fix, at build time: the `CopyFileA` hook in `DBProFileDebug` builds the full chain for each such DDS copied into
   the game (top level unfiltered, lower levels with d3dx defaults, as the game did at load); the file is replaced only if
@@ -122,6 +117,19 @@ caches on, the lightmapper produced broken lightmaps.
   ready DDS to `%LOCALAPPDATA%\BlackHelm\texcache`, keyed by path, size, date and load arguments, and loaded from there
   next time (`texdisk=1`). With `buildmips` it only catches the few files the build skips (unusual formats) and games
   built without the patched engine.
+
+### Memory
+
+- **Every character loads its own copies of the held weapon models.** For each character the engine calls `load object` on
+  the `vweap.dbo` of every gun active on the level, with nothing shared between the copies. The held weapon just follows
+  the hand, its own animation is not played, but `pistol226` carries the whole first-person animation in that file: 6.6 MB
+  of keys against 0.18 MB of model. In CloseContacts that is 42 copies, 277 MB. Fix, at build time: when the build copies a
+  `vweap.dbo`, the animation block of the copy is emptied (`buildvweap=1`). It is done only if the first frame equals the
+  model's own pose, so the weapon stays where it was in the hand; otherwise the file is kept and the log says why. Source
+  files are not touched. Process memory after loading CloseContacts: 1937 → 1604 MB.
+- **What limits a level.** The exe is large address aware, so the process has 4 GB, but d3dx only works with memory below
+  2 GB, and that part is nearly full after loading (see `d3dxheap`/`d3dxpool` in ENGINE.md). Copies of a character share
+  their animation (`CloneShared`); each one adds only its geometry, 0.2–0.3 MB.
 
 ### Build and launch
 
@@ -180,6 +188,8 @@ python tools\fpsc_build.py --elevate --name MyGame --out builds ^
 - The script backs up the install's files before the build and restores them afterwards.
 - The built exe gets `gpu_exports`, `patch_leveladv` and `patch_plrstate` (turn the last two off with `--no-leveladv`
   and `--no-plrstate`). `BlackHelm.dll` and `BlackHelm.ini` are put next to the exe.
+- `buildmips`, `buildtex` and `buildvweap` run inside the build when `BlackHelm.dll` is in the install root; what they did is
+  in the install's `BlackHelm.log`.
 - The template must have a `[GAMEMAKE]` section, otherwise lightmaps are not computed.
 
 More in `notes/06_standalone_build.md`.
