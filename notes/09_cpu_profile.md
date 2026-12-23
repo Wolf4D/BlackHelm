@@ -494,3 +494,7 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - `skinfast=1` (`Skin.inc`) replaces `DBProBasic3DDebug+0x2F3A4`. Both versions run on the same meshes, taking turns to be first: 1849-vertex meshes 89.3 -> 17.5 us, ~50-vertex ones 4.7 -> 1.5 us. Largest difference: position 0.000015 (coordinates up to 193), normals below 0.000001.
 - Not measured in a fight yet.
 - `odesleep` is on by default since this date (the user's decision).
+
+### Fight with everything on (2026-12-23, 163 s, no profiler)
+- Seconds grouped by draws per frame; different fights, so a rough comparison. First fight (no `animkey`/`skinfast`, with the profiler, ~0.35 ms) -> this one: 300-400 draws 35.3 -> 47.8 FPS (`Sync` 14.7 -> 8.3 ms, outside 12.6 -> 12.0); 400+ draws 34.3 -> 46.0 (`Sync` 16.3 -> 9.0, outside 12.0 -> 12.1). Lowest second 35 FPS.
+- The larger part of a fight frame is now outside `Sync` (~12 ms: script, physics, ray casts, AI).
