@@ -483,4 +483,9 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - The user saw nothing wrong with objects, but the game felt slower. In the fight 28-42 FPS, CPU 23-35 ms (`Sync` 12-19, outside 10-17), 300-490 draws. No earlier fight was recorded, so there is nothing to compare with. The profiler costs 0.35 ms per frame in the heavy view (2 runs each).
 - Calm -> fight, ms per frame: `Sync` 5.7 -> 15.7, everything else grows much less (`ODE_Update` 0.4, AI 0.3).
 - Inside `Sync` in the fight: ~19-24% is animation (`DBProBasic3DDebug+0x265CC`), nearly all of it one loop, `+0x25BC0`: the matrix key of each bone is searched from key 0 (132-byte keys; the start index `anim+0x138` is read but only ever set to 0). Next ~11-13% is skinning on the CPU (`+0x2F3A4`: x87, one matrix multiply per vertex per bone; not touched yet).
-- `animkey=1` (`Anim.inc`): bisection, then the original computes the matrix from that key. Check mode on load: 0 differences (195 keys walked on average). Expected gain ~3 ms per fight frame, **not measured**: without a fight the characters do not animate.
+- `animkey=1` (`Anim.inc`): bisection, then the original computes the matrix from that key. Check mode on load: 0 differences (195 keys walked on average). Without a fight the characters do not animate, so it was measured in a played fight (below).
+
+### Fight with the options switched every 3 s (2026-12-23, no profiler)
+- Short: 71 s played, 42 usable seconds, mean CPU 19.4 ms. Regression with draws and slow drift, bootstrap error, ms per frame:
+- `animkey` -2.0 +-0.7 (all of it in `Sync`: -2.0 +-0.3); `odesleep` -2.0 +-0.8 (outside `Sync` -1.8 +-0.6); `cores` -1.1 +-1.0 (`Sync` -0.9 +-0.4), direction only.
+- So none of the three slows the fight down. In the heavier parts 38-50 FPS while switching.
