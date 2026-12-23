@@ -39,10 +39,41 @@ static void __cdecl SetGravHook(int id, int on)
     if ((fl & 4) && !((g_frameTotal + id) & 31)) { *(DWORD*)(body + 0x14C) = 6; g_osWoken++; return; }
     *(DWORD*)(body + 0x18) = fl; *(DWORD*)(body + 0x148) = tl; *(DWORD*)(body + 0x14C) = sl; if (fl & 4) g_osKept++;
 }
+// plrpush (default 100, 0 = off): how fast overlapping bodies may push each other apart (the script moves the player at 60 at most).
+// The engine gives the player's contacts an ERP of 1.1 and ODE has no limit, so a character or an object that gets inside the player
+// throws him 60 units in one frame (speed ~2000), through a wall and out of the map. The limit is ODE's own (contact max correcting
+// velocity, world +0x44). Second guard: a step that still moves the player sideways faster than twice the limit is cut short.
+typedef void (__cdecl* OdeStepFn)(BYTE*, float);
+static BYTE* g_ppTramp = 0; static BYTE* g_ppFn = 0; static HMODULE g_ppMod = 0; static float g_plrPush = 100;
+static const BYTE kStepHead[7] = { 0x55, 0x8B, 0xEC, 0x83, 0x7D, 0x08, 0x00 };
+static void __cdecl OdeStepHook(BYTE* world, float dt)
+{
+    *(float*)(world + 0x44) = g_plrPush;
+    BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *body = 0;
+    for (; a < e; a += 220) if (*(int*)(a + 0x10) == 0xFFFE) { body = *(BYTE**)(a + 4); break; }   // the player's sphere
+    float x = 0, z = 0; if (body) { x = *(float*)(body + 0x98); z = *(float*)(body + 0xA0); }
+    ((OdeStepFn)g_ppTramp)(world, dt);
+    if (!body) return;
+    float* p = (float*)(body + 0x98); float dx = p[0] - x, dz = p[2] - z, d = sqrtf(dx * dx + dz * dz), most = 2 * g_plrPush * dt;
+    if (d <= most) return;
+    if (!(d < 1e6f)) { p[0] = x; p[2] = z; } else { p[0] = x + dx * most / d; p[2] = z + dz * most / d; }
+    static DWORD tick = 0; DWORD now = GetTickCount();
+    if (now - tick > 1000) { tick = now; Log("player: thrown %.0f units in one step at (%.0f %.0f %.0f), held back", d, x, p[1], z); }
+}
+static void PlrPushInstall()
+{
+    HMODULE m = GetModuleHandleA("DBProODEDebug.dll"); if (g_plrPush <= 0 || !m) return;
+    BYTE* f = (BYTE*)m + 0xDE1B; if (memcmp(f, kStepHead, 7)) { Log("player: physics step not as expected, left as is"); return; }
+    BYTE* t = (BYTE*)VirtualAlloc(0, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE); if (!t) return;
+    memcpy(t, f, 7); t[7] = 0xE9; *(int*)(t + 8) = (int)(f + 7 - (t + 12)); g_ppTramp = t; g_ppFn = f; g_ppMod = m;
+    BYTE p[5]; p[0] = 0xE9; *(int*)(p + 1) = (int)((BYTE*)OdeStepHook - (f + 5)); WriteCode(f, p, 5);
+    Log("player: bodies push each other apart at %.0f at most", g_plrPush);
+}
 static const BYTE kVec[8] = { 0x83, 0xEC, 0x10, 0x56, 0x8B, 0x74, 0x24, 0x18 }, kGrav[5] = { 0x56, 0x8B, 0x74, 0x24, 0x08 };
 static void ScriptRemove()
 {
     BYTE* f;
+    if (g_ppFn) WriteCode(g_ppFn, kStepHead, 5);
     if (g_svTramp && (f = (BYTE*)GetProcAddress(g_svMod, "?SetVector4@@YAXHMMMM@Z")) != 0) WriteCode(f, kVec, 5);
     if (g_osTramp && (f = (BYTE*)GetProcAddress(g_osMod, "?ODE_SetGravity@@YAXHH@Z")) != 0) WriteCode(f, kGrav, 5);
 }

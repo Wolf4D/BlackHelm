@@ -177,6 +177,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `cores` | 1 | processors with several groups of cores and an L3 for each (AMD, two chiplets): the game is kept on the group with the least work of other programs, checked every 5 s (`Cores.inc`) |
 | `fastvec` | 1 | `SetVector4` (~5400 calls per frame) in one short function; gain within noise |
 | `odesleep` | 1 | `ODE_SetGravity`, called by the script for every physics object in every frame, no longer wakes bodies at rest |
+| `plrpush` | 100 | bug fix: how fast overlapping bodies may push each other apart; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
 | `skinfast` | 1 | characters' meshes are deformed by their bones with SSE (`Skin.inc`); 2 = run the old and the new one, log the largest difference and both times |
 | `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |

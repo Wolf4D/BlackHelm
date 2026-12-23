@@ -130,3 +130,10 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 ### The sampling profiler itself slows the game by up to 2x (2026-12-09)
 - With `profile=1` the main thread is suspended every 1 ms while its stack is walked. After the stack-scan attribution was added, this halved the frame rate (62 → 29 FPS); with the region cache it still costs ~5 ms per frame.
 - Compare FPS only with `profile=0`. Use the profiler for shares, not for absolute times.
+
+## Player thrown through the map (2026-12-23)
+- Seen in a played session (`test\cc_lm2`, 19:02:52-53): from (931 460 -2778) to (693 396 -1232) within a second, then falling below the level. The user knew the bug from before BlackHelm's speedups.
+- The player is an ODE sphere, object 0xFFFE (`var_29c3`), mass 500. The script sets its velocity every frame, X and Z clamped to 60; ODE moves it (time runs 3x, one step per frame).
+- In the contact handler (`DBProODEDebug+0x6090`) contacts of object 0xFFFE get their own ERP of 1.1, and the world has no max correcting velocity. A deep overlap is therefore undone in one step, at any speed.
+- Reproduced by writing the position of a type 2 body (50 of them, mass 1, probably the characters) into the player: speeds 870-2260, 33-61 units in one step. With `plrpush=100` (`Script.inc`): about 100, sideways at most 6 units per step.
+- Which body did it in the played session is not known. `plrpush` also cuts steps faster than twice the limit and logs `player: thrown ...`.
