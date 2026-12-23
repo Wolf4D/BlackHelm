@@ -465,3 +465,9 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - With `texdefault=1` this saves video memory, not process memory: RTX video memory taken by the game 522 -> 413 MB, private 1162 -> 1156 MB, free addresses about the same; CC_LM2.exe (AMD) private 1204 -> 1196 MB. One run each. The older estimate of ~100 MB of process memory was made before `texdefault`.
 - Shots of three views: 0.08%, 0.00% and 0.00% of the pixels differ by more than 8. Worst textures: crowbar (PSNR 29.5 dB), golden pistol (30.6).
 - Not worth it for the 4 GB limit; an option when video memory is short.
+
+## What is left to speed up in fights (2026-12-23, test\cc_lm2, RTX, system D3D9)
+- **Processor halves.** Ryzen 9 8940HX: two groups of 8 cores with 32 MB L3 each (masks FFFF, FFFF0000). Switched inside one run, heavy view (1532,659,-3219, yaw 290): default 63.0 FPS, process on half 1 62.2, on half 2 73.2, main thread on half 1 64.9, on one core 65.7, high priority 64.1 (n 9-11 s each). Second run: default 69.3, half 2 76.9, only the main thread on half 2 72.4, half 2 without SMT siblings 74.2 (n 12-14). Other programs sit on half 1 by default.
+- Profile of the same view (2 ms sampling): `Sync` 52%, ODE leaf 17% (`ODE_Update` 6.7%), `SetVector4` 6.7%, `GetStaticVolumeCast` + `GetStaticRayCast` 4.9%, AI 1.8%.
+- `SetVector4` (`DBProVectorsDebug+0x5C20`): checks the type (`+0x10D0`), then looks the vector up in a list (`+0x7560`), for each of ~5430 calls per frame.
+- Inside `Sync`: the loops over all ~11 500 meshes (`Basic3D +0x1E34`, `+0x5A04`) read two flags in each mesh; ~18% of `Sync` samples. The uploader `+0x1FCC` locks the whole vertex buffer with flags 0 (`Lock`, vtable +0x2C) for each mesh whose flag `+0x3E9` is set: ~8% of `Sync`, more with animated characters (not measured).
