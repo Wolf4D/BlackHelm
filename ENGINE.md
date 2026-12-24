@@ -178,6 +178,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `fastvec` | 1 | `SetVector4` (~5400 calls per frame) in one short function; gain within noise |
 | `odesleep` | 1 | `ODE_SetGravity`, called by the script for every physics object in every frame, no longer wakes bodies at rest |
 | `plrpush` | 12 | bug fix: the most units physics may move the player sideways in one step; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
+| `finetimer` | 1 | Windows timer step of 1 ms for the game (`timeBeginPeriod`): the main thread is no longer woken up late in every frame (notes/09); off in build mode |
 | `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him higher than a jump |
 | `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second, and rises of more than 95 units above the last floor |
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |

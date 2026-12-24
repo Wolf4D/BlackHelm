@@ -504,3 +504,10 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - So check the load of other programs before comparing frame rates between sessions.
 - A higher priority class does not help (tested in one run, start hall, normal / above / high): no load 107 / 99 / 108 FPS, 3 threads copying memory 26 / 24 / 26, 15 busy threads 42 / 39 / 42, 30 busy threads 42 / 41 / 43. So it was not built in.
 - What costs the frames is memory: one thread copying large arrays on the other half of the processor takes the game from about 100 to 33 FPS, on the same half to 22. Seven threads that only count, on the other half: 85 in one run, 50 in another; the clock of the game's cores fell from about 3.4 to 2.7 GHz.
+
+## Seconds at half speed: the thread wakes up late (`finetimer`, 2026-12-24)
+- User report: drops to 38-45 FPS. In the play of 11:58 five times 1-2 s with the time outside `Sync` at 15-20 ms instead of ~8, `Sync` unchanged, no fight needed. The same happens to a player standing still in the start hall: outside `Sync` 6 -> 10-15 ms for 1-20 s.
+- Not the cause (checked): doors, shots, jumps, weapon change; number of draws; frame length; repeated logic (always 1 physics step and 5619 `SetVector4` per frame); core clock (at 4.4-4.7 GHz on a pinned core it was as slow).
+- In the slow seconds the game uses less processor time (0.7-0.9 cores instead of 1.0-1.2): the main thread waits. With the profiler on there were no slow seconds in 55 s, because it calls `timeBeginPeriod(1)`. So profiles never showed this.
+- Switched every 4.4 s in one run (4 pairs, 141 draws): 107 -> 137 FPS, outside `Sync` 6.0 -> 4.0 ms, no slow seconds. With 15 busy threads: 35 -> 57 FPS. Built in, two runs: 51-107 -> 128-138, under load 49 -> 57.
+- Which call waits was not found (`DBProSoundDebug` +0x1580 is seen in `ZwWaitForMultipleObjects`, rarely). Not measured in a fight yet.
