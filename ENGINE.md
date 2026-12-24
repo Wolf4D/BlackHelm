@@ -239,6 +239,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
 | `skinfast` | 1 | characters' meshes are deformed by their bones with SSE (`Skin.inc`); 2 = run the old and the new one, log the largest difference and both times |
 | `hitfast` | 1 | shots: meshes and triangles far from the line of the shot are left out before the engine's exact test (`Hit.inc`, notes/09); 2 = the engine tests all of them as well, wrong rejections are counted; off in build mode |
+| `castfast` | 1 | the player's way test (`GetStaticVolumeCast`): triangles outside the box of the movement are left out before the engine's exact test (`Cast.inc`, notes/09); 2 = the engine tests all of them as well, differences are counted; off in build mode |
 | `dimfast` | 1 | growing one-dimensional script arrays without the engine's element-by-element copy (`Redim.inc`, notes/09); 2 = every second call by the engine, times compared, elements checked; off in build mode |
 | `hitch` | 0 | test only, with `profile=1`: logs what the main thread did in every frame longer than N ms (commands, functions) |
 | `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |
@@ -268,7 +269,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 - Compare FPS only with `profile=0`: the profiler itself slows the game down by up to 2×. It can also hide a problem: it sets a 1 ms timer step,
   so the slow seconds cured by `finetimer` never showed up in a profile.
 - Compare FPS within one run, switching the option every few seconds: runs differ by 2–5 FPS, and background programs change the result far more.
-- Replacements of engine functions have a check mode (value 2 of `animkey`, `skinfast`, `hitfast`, `dimfast`) that also runs the original and logs the
+- Replacements of engine functions have a check mode (value 2 of `animkey`, `skinfast`, `hitfast`, `castfast`, `dimfast`) that also runs the original and logs the
   differences. Use it after any change to them, not for playing or FPS.
 - Test jumps both while walking and from a standstill, and at different frame rates (`testslow`).
 - Compare images with shots of the same frame (`shot=N`, `shotname`) and pairs of identical runs — two ordinary
@@ -281,7 +282,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 - `src/BlackHelm/` — the DLL: `BlackHelm.cpp` (core, portal hook, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
   `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
   `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`, `TexDefault.inc`, `Anim.inc` (`animkey`), `Skin.inc` (`skinfast`),
-  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Move.inc` (`plrinertia`, `plrgravity`, `plrjump`), `Seam.inc` (`seamfix`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
+  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Move.inc` (`plrinertia`, `plrgravity`, `plrjump`), `Seam.inc` (`seamfix`), `Hit.inc` (`hitfast`), `Cast.inc` (`castfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
 - `tools/` — exe parsing and rebuilding, engine patches (`patch_*.py`), building without the editor, test copy preparation, portal and room analysis.
 - `notes/` — write-ups by topic, in Russian (00 exe format, 01 portals, 02 level transitions, 03 portalblock and zones, 04 test level, 05 maps,
   06 build, 07 GPU, 08 findings, 09 CPU profile and loading).

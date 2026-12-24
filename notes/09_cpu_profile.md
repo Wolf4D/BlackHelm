@@ -520,3 +520,11 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Both off / on, two runs each, same route: frames with shots 44-62 and 44-75 ms -> one of 30 / none; worst frame of the fight 62 and 75 -> 35 and 35 ms. Mean 70, 71 -> 72, 75 FPS.
 - Left: about one frame of 32-35 ms per run on entering a new place (main thread waits about 18 ms in `Sync`, `DBProBasic3DDebug` +0x2010, probably a vertex buffer lock), and rare ones of 31-35 ms where several small things meet. Not measured in a real play yet.
 - The shotgun (11 pellets, each its own line; the box test is made for each line) was checked with `hitfast=2` in two more runs, few shots in each: 262810 and 222742 parts, 248358 and 209255 left out; 51.0 and 44.7 million triangles; 0 hits lost.
+
+## Walking against a detailed object (`castfast`, 2026-12-24)
+- User report: a heavy FPS drop in one place. Play log: (209 520 -3469), pressed against object 10158: 93 -> 24-33 FPS, 24-34 ms outside `Sync`. Reproduced by putting the player there and holding S.
+- Profile: 73% of the thread in `GetStaticVolumeCast`. It slides up to five times, and every pass (+0x17BB6) puts all collected triangles (about 2700 there) through the exact test: 7 ms per blocked cast. `seamfix` made up to two more casts of the same price: 28 ms.
+- `castfast`: at the only call of +0x17BB6 (+0x17E1C) the triangles are filtered by the box of the movement (radius + 2%), order kept, the found triangle's number translated back. About 15-30 triangles are left.
+- Checked with `castfast=2` (packet of the pass compared byte by byte): 8228 and 28306 passes at the object, walls, seams, jumps and stairs: 0 differ.
+- One run, switched: 100 FPS with, 28 without (`seamfix=1`); 60 without both. A cast 9-13 -> 0.8 ms.
+- `seamlog=1` logs the number and time of the casts every second and reads `seamfix` and `castfast` again while the game runs.

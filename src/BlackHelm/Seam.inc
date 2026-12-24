@@ -6,8 +6,8 @@
 // A cast that did not move at all is made again a little higher and without the way down. A wall stops that one as well; if it gets on, the stop
 // was the floor.
 typedef int (__cdecl* SeamFn)(float, float, float, float, float, float, float);
-static int g_seamFix = 1, g_seamLog = 0; static BYTE* g_seamTramp = 0; static BYTE* g_seamFn = 0; static BYTE g_seamHead[5]; static DWORD g_seamHit = 0, g_seamFreed = 0;
-static int __cdecl SeamCast(float x, float y, float z, float tx, float ty, float tz, float f)
+static int g_castFast = 1, g_seamFix = 1, g_seamLog = 0; static BYTE* g_seamTramp = 0; static BYTE* g_seamFn = 0; static BYTE g_seamHead[5]; static DWORD g_seamHit = 0, g_seamFreed = 0;
+static int __cdecl SeamCast2(float x, float y, float z, float tx, float ty, float tz, float f)
 {
     SeamFn cast = (SeamFn)g_seamTramp; int hit = cast(x, y, z, tx, ty, tz, f); if (!hit || !g_seamFix) return hit;
     float dx = tx - x, dy = ty - y, dz = tz - z, up = dy > 0 ? dy : 0, want = dx * dx + dz * dz + up * up;
@@ -29,6 +29,15 @@ static int __cdecl SeamCast(float x, float y, float z, float tx, float ty, float
     }
     memcpy(g_base + 0xBBE40, keep, sizeof keep);
     if (g_seamLog) { static DWORD said = 0; if (GetTickCount() - said > 300) { said = GetTickCount(); Log("seam: %.2f %.2f %.2f to %.2f %.2f %.2f is blocked (stops %u, freed %u)", x, y, z, tx, ty, tz, g_seamHit, g_seamFreed); } }
+    return hit;
+}
+static int __cdecl SeamCast(float x, float y, float z, float tx, float ty, float tz, float f)
+{
+    if (!g_seamLog) return SeamCast2(x, y, z, tx, ty, tz, f);
+    static LARGE_INTEGER fr; static __int64 sum = 0, worst = 0; static DWORD at = 0, n = 0, h0 = 0; LARGE_INTEGER a, b; if (!fr.QuadPart) QueryPerformanceFrequency(&fr);
+    QueryPerformanceCounter(&a); int hit = SeamCast2(x, y, z, tx, ty, tz, f); QueryPerformanceCounter(&b);
+    __int64 d = b.QuadPart - a.QuadPart; sum += d; if (d > worst) worst = d; n++; DWORD t = GetTickCount();
+    if (t - at >= 1000) { Log("seam: fix %d, %u casts, %u repeated, %.2f ms each, worst %.2f ms, %.0f ms in a second", g_seamFix, n, g_seamHit - h0, sum * 1000.0 / fr.QuadPart / n, worst * 1000.0 / fr.QuadPart, sum * 1000.0 / fr.QuadPart); at = t; n = 0; sum = worst = 0; h0 = g_seamHit; g_seamFix = CfNum("seamfix", 1) != 0; g_castFast = (int)CfNum("castfast", 1); }
     return hit;
 }
 static void SeamInstall()
