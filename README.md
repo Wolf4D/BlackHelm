@@ -100,8 +100,13 @@ Ryzen 9 8940HX with an RTX 5070; the method and all numbers are in `notes/09_cpu
 - **Growing an array copies it element by element.** When something new appears, the script makes seven arrays of 17,000
   elements one longer, up to five times in a frame: 10–15 ms. Fix: a plain copy loop for one-dimensional arrays
   (`dimfast=1`, 0.142 → 0.015 ms per array). With `hitfast` the worst frame of the test fight went from 62–75 to 35 ms.
-- **Seconds at half speed for no visible reason.** The main thread waits a moment in every frame, and with the usual Windows
-  timer step it is woken up late. Fix: a timer step of 1 ms (`finetimer=1`, 107 → 137 FPS standing in the start hall).
+- **Seconds at half speed for no visible reason.** The cause is the Windows system timer, the clock by which Windows wakes up
+  threads that wait for a given time. By default it ticks every 15.6 ms (64 times a second), and a timed wait ends only on
+  a tick, so a thread that asked for 1 ms may sleep for up to 15. The game's main thread waits a moment in every frame (which
+  call does it was not found), and when it is woken up late, the frame gets longer: for 1–20 s at a time the part of the frame
+  outside `Sync` took 10–15 ms instead of 6, while the game used less processor time than usual. Fix: at start the DLL asks Windows for a 1 ms tick with
+  `timeBeginPeriod(1)` (`finetimer=1`, 107 → 137 FPS standing in the start hall, no more slow seconds). Windows drops
+  the request by itself when the game exits.
 - **Windows moves the game between groups of cores.** On processors with several groups that have an L3 cache each (AMD with
   two chiplets) the game ends up on the group where all other programs run. Fix: it is kept on the group with the least
   other work, checked every 5 s (`cores=1`, 63 → 73 FPS in a heavy view). On other processors it does nothing.
