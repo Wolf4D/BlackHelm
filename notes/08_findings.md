@@ -149,11 +149,11 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - User report: with the key held and a short jump (head against the ceiling) he jumps again on landing. The script asks whether the key is down (v3.5: var_2b24, from `KeyState`), not whether it was pressed.
 - Now one press gives one jump: once a jump has started, the start condition stays closed until the key is let go. A press in the air that is still held on landing does start a jump.
 - Same test before / after: key held 2.5 s under a low ceiling 9 jumps / 1; held 3.2 s in the open 4 / 1; three short presses 3 / 3; two jumps with a run 2 / 2.
+- 16 more jumps with a run: all good (72-87 units). Seen once: a jump pressed against the wall of the hall (1650 -3480) ended at 33 units, turned round by the head bump check; not repeated, cause not looked for.
 
 ## Jump and landing sounds seem late (2026-12-24)
 - The game starts them in time: `leap.wav` in the frame of the jump, `land.wav` 17-35 ms before the floor contact; `PlaySound` takes 0.02-0.2 ms. The same with the engine's own gravity.
 - The rest is outside the game. Wireless headphones: about 205 ms from `PlaySound` to the sound by the time stamps of Windows, the same in a small DirectSound program without the game (which hands the sound over in 31 ms); another output of the same PC: about 90 ms.
-- `voices/player/land.wav` itself begins with 119 ms of near silence (`leap.wav`: 16 ms). In `test\cc_lm2` the first 110 ms are cut (original in `before_landwav`): the hit comes 219 ms after `PlaySound` instead of 328 on the same headphones. The FPS Creator install and `C:\Slipgate Build` still have the original.
 
 ## Player stuck in the airlock doorway, CC_LM2 (2026-12-23, open)
 - Reported by the user at (1645 621 -3504), in the plane of `Airlock_doors` (1650 600 -3501, `airlock_door_remote.fpi`, opened with E at the switch at 1995 652 -3646). Cause not found yet.

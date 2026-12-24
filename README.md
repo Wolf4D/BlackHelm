@@ -130,8 +130,11 @@ The items without the word "option" are bugs of the engine itself, present witho
   counts as a head bump, in the first frame of a jump the ground test uses the speed from before the jump, and a jump may
   start whenever the vertical speed is about zero, floor or not. Fix: the script's conditions are corrected in memory, and a jump
   starts only from a floor. The edge of a ledge no longer throws the player far up: 105 units at
-  most in the tests, a plain jump is 84–93 (`jumpfix=1`). With the jump key held the player also bounced like a ball; now one press gives
-  one jump.
+  most in the tests, a plain jump is 84–93 (`jumpfix=1`).
+- **The player bounces like a ball while the jump key is held.** The script asks whether the key is down, not whether it was
+  pressed, so he jumps again on every landing; under a low ceiling, where jumps are short, that was 9 jumps in 2.5 s. Fix: one
+  press gives one jump, and the key has to be let go before the next (part of `jumpfix=1`). A press in the air that is still held on
+  landing does start a jump.
 - **Camera motion as in Half-Life 1** (an option, off by default): the view rolls a little when the player moves sideways,
   bobs with the steps and dips on landing. A script can only do this badly: the camera's Z angle is a roll in one
   direction of view and a nod in another. The DLL takes the real speed of the player and turns the view itself; aiming
