@@ -140,10 +140,12 @@ These are bugs of the engine itself, present without the DLL as well.
 - **The same texture is loaded many times.** 8871 texture loads for 1383 distinct files: the same file under different
   path spellings (`\` and `/`, letter case). Fix: `D3DXCreateTextureFromFileExA` is hooked, the path is normalised, and a
   repeated load with the same parameters gets the already created texture with `AddRef` (`texcache=1`).
-- **DDS files are recompressed at "half" quality.** The game asks for a 2048 DDS as 1024, and d3dx decompresses the
-  DXT data, downscales and compresses it again (~240 ms per file). Fix: for a DDS with a full mip chain the needed level is
-  read straight from the file with `D3DX_SKIP_DDS_MIP_LEVELS` (~1 ms, `texfast=1`). DDS files without mips are given
-  a full chain at build time (`buildmips`, below), so the game no longer rebuilds them.
+- **DDS textures are recompressed while the level loads.** At "half" texture quality the game asks for a 2048 DDS as 1024.
+  d3dx then decompresses the DXT data, downscales it and compresses it again, ~240 ms per file, and the result is thrown
+  away on exit, so every start pays for it again. Fix: this work is done once, when the game is built. The build gives
+  each DDS without mips a full, already compressed mip chain (`buildmips=1`, details below). While loading, the game takes
+  the ready 1024 level straight from the file with `D3DX_SKIP_DDS_MIP_LEVELS` and recompresses nothing (`texfast=1`, ~1 ms per
+  file). DDS files that come with a full chain need no work in the build.
 - **Effects are compiled on every load.** 235 `D3DXCreateEffectFromFileA` calls for 45 distinct `.fx` files, each
   compiled from source. Fix: each file is compiled once with `D3DXCreateEffectCompiler`, the bytecode is kept, and later
   loads call `D3DXCreateEffect` from it (`fxcache=1`, 2.4 → 0.5 s).
