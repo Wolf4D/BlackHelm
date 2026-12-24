@@ -118,7 +118,7 @@ through memory traffic, and a higher priority for the game does not help.
 
 ### Player movement
 
-The first two are bugs of the engine itself, present without the DLL as well.
+The items without the word "option" are bugs of the engine itself, present without the DLL as well.
 
 - **The player is thrown through walls and out of the map.** When a character or an object ends up inside the player, the
   physics undoes the overlap in a single step, at any speed (up to 60 units in one frame). Fix: a step is limited to 12 units sideways,
@@ -138,7 +138,12 @@ The first two are bugs of the engine itself, present without the DLL as well.
   sliding along walls and a little steering in the air. `plrgravity=2.2` gives the gravity of Half-Life: a jump is as high as before
   but takes 0.9 s instead of 1.4, so it is also about a third shorter: check wide gaps in finished levels. `plrjump` sets the height.
   The numbers can be changed in `BlackHelm.ini` while the game runs.
-- Still open: a player was seen stuck once in the airlock doorway of the test level; the cause is not known (`notes/08_findings.md`).
+- **The player stops at nothing.** At the seam between two floor tiles he sometimes stands still with the key held, or a jump ends
+  at once. A standing player touches the floor exactly; when rounding puts him a thousandth of a unit below it, the engine's
+  test of the way takes the edge of the tile for a wall. Fix: a test that did not move at all is repeated slightly higher; a real
+  wall stops that one as well (`seamfix=1`). 14 of 18 starts at such places got stuck before, none after.
+- Still open: a player was seen stuck once in the airlock doorway of the test level. The seams may have been the cause, this is not
+  confirmed (`notes/08_findings.md`).
 
 ### Level loading (CloseContacts: 31.6 → ~8.7 s)
 

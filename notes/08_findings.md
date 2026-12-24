@@ -183,4 +183,14 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - `plrgravity=2.2`: jump 76-90 units, 0.90-0.94 s (engine: 81-91, 1.3-1.4 s), 135-141 units far instead of 188-199, the same at 33, 60 and ~100 FPS; the last 28 running jumps all good. `plrjump=0.6`: 55 units. Extra gravity stops at a falling speed of 200 so that one step stays shorter than the player. Fall damage goes by height (script 0x688c04), so it does not change.
 - As in Half-Life, a key against the flight brakes hard, a key along it adds at most `plrair`.
 - Stairs (700..790, -3835): up and down with and without inertia. Not tested: water, ladders, lifts, slow motion, a real play.
-- **Engine fault found: the volume cast sticks at floor seams.** Starts from z = -3200/-3300 (grid lines): the cast returns its start point although nothing is there. 6 units further the script takes this for a wall, pushes back and sets the run-up to 5: the player stands still with the key held. In one run: 5 of 8 starts without inertia, 2 of 8 with it. May be the cause of the airlock door case (doors stand on grid lines). A fix must tell a false hit from a wall that only the cast knows. Two early jumps cut at the start next to such lines (the head bump check compares with the same cast) are probably the same fault.
+- Found on the way: the player sticks at floor seams, with and without inertia. See the next section.
+
+## The player stands still at a floor seam (`seamfix`, 2026-12-24)
+- Seen: starts from z = -3200, -3300, -3303 with the key held, the player moves 6 units and stays there, touching nothing.
+- The script tests the way with `GetStaticVolumeCast` (Basic3D +0xF2CA, a swept ellipsoid 10 x 30 x 10, last argument 1) from the last good place to body + speed / 4. The ellipsoid of a standing player touches the floor exactly (centre 632.5, floor 602.5).
+- Cause: rounding. In a probe inside the loaded level (2560 casts per height at two seams, 8 directions): centre at 632.500, .501, .51, .6: none stopped; at 632.499: 928 returned the start (36%). The way down does not matter. With 0.25 as the last argument it never happens.
+- The next cast starts from the same place, so it repeats. When body and start are 6 units apart, the script sees more than 8 units of correction = a wall: it pushes the player back and cuts the run-up to 5. In a jump the same return looks like a head bump.
+- `seamfix=1`: a cast that did not move at all is made again 0.1 (then 0.6) higher and without the way down; if it gets on, that way is used and the player is put 0.002 up, out of the bad height. A wall stops the second cast too.
+- Results: probe 2784 of 2784 freed. In the game, same 18 starts: 14 stuck without the fix, 0 with it. Jumps started at seams: 5 of 5 good. End points at walls (8 places) the same with and without. Stairs up and down work.
+- Not shown: that the airlock door case was this fault. Doors stand on the same grid lines, so it is likely.
+- Do not call the cast with random points all over the level: the game stopped answering in such a probe (perhaps a start inside a wall).
