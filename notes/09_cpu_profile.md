@@ -498,3 +498,7 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 ### Fight with everything on (2026-12-23, 163 s, no profiler)
 - Seconds grouped by draws per frame; different fights, so a rough comparison. First fight (no `animkey`/`skinfast`, with the profiler, ~0.35 ms) -> this one: 300-400 draws 35.3 -> 47.8 FPS (`Sync` 14.7 -> 8.3 ms, outside 12.6 -> 12.0); 400+ draws 34.3 -> 46.0 (`Sync` 16.3 -> 9.0, outside 12.0 -> 12.1). Lowest second 35 FPS.
 - The larger part of a fight frame is now outside `Sync` (~12 ms: script, physics, ray casts, AI).
+
+## Background programs cost a third of the frame rate (2026-12-24)
+- Standing in the start hall of `cc_lm2`: about 71 FPS with the ChatGPT/Codex app busy (1.8 cores) and Unity open (1 core), about 105 after ChatGPT was closed (Unity still at 0.95 of a core). The DLLs of 12-23 and 12-24 give the same in both cases. During a Codex build it was 43.
+- So check the load of other programs before comparing frame rates between sessions.
