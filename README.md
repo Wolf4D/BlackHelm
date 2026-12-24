@@ -1,3 +1,5 @@
+<img src="assets/icon.png" alt="BlackHelm" width="160" align="right">
+
 # BlackHelm
 
 An extender for the **BIMA** engine (Black Ice Mod Advanced, the FPS Creator branch built on Dark Basic Pro), made for the

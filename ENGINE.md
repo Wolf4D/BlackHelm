@@ -1,3 +1,5 @@
+<img src="assets/icon.png" alt="BlackHelm" width="96" align="right">
+
 # The BIMA engine (FPS Creator / Black Ice Mod Advanced): what we know
 
 A summary of everything found while working on Slipgate (December 2026). Details, measurements and evidence are in `notes/01…09`.
