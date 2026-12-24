@@ -170,6 +170,7 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 ## Camera motion as in Half-Life 1 (`camfx`, 2026-12-24)
 - Before: `plrcamera.fpi` played tables of `$CAZ` angles by a timer while W, A, S or D was down, the same for every direction, and the engine's Z angle is a roll only for a player looking along the world's Z axis (at yaw 90 it nods).
 - `camfx=1` (`Camera.inc`): the speed is taken from the player's body; the view is turned and moved right before `Sync` and put back right after it, so the script never sees it. The weapon is drawn with the view matrix of the unmoved camera.
+- FPI `camfx=1` / `camfx=0` (`tools/patch_camfx.py`, ID 1904) switches it from a script, smoothly (0.1 s). Checked in the test game: on by `:state=0:camfx=1` with `camfx=0` in the ini, off and on again by keys during play (`scancodekeypressed=`; `scancode=` was true in every frame for both keys). An engine without the patch ignores the word. A `:state=0:` line must stand before the line that sets another state, otherwise it never runs.
 - Checked: roll to the correct side at yaw 90 and 222, the weapon stays in place, the pistol's hit mark is at the crosshair; 826 frames with an offset, the camera put back exactly in all; 14-19 us per frame.
 - Not checked: cut scenes, water, ladders, lifts, slow motion, a real play.
 - In `test\cc_lm2` the script keeps only the kick of a shot and the wider view when running; the old one is in `before_2026-12-24`.

@@ -32,6 +32,7 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
 - A new FPI command can be added by a binary patch: append code to the end of `_virtual.dat` with its own relocations and
   call your own DLL (`load dll` + `call dll`). This is how `portalblock` is done (`tools/patch_portalblock.py`, notes/03).
   Also `tools/patch_plrstate.py`: FPI `saveplrstate` / `loadplrstate` (health, armour, lives, weapons, ammo, collected items → `plrstate.ini`) and preloading of carried guns at level load (notes/02); `fpsc_build.py` applies it to the built exe.
+  `tools/patch_camfx.py`: FPI `camfx=1/0` (ID 1904) → `BH_CamFx`; chained onto the same two jumps, so it goes before or after `patch_plrstate.py`; also applied by `fpsc_build.py`.
   Also `tools/patch_leveladv.py`: the level number at start = `setup.ini leveladv` (one exe for all levels, restarted by a launcher, notes/02); `fpsc_build.py` applies it to the built exe.
 
 ### Level and map files
@@ -226,7 +227,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `plrpush` | 12 | bug fix: the most units physics may move the player sideways in one step; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
 | `finetimer` | 1 | Windows timer step of 1 ms for the game (`timeBeginPeriod`): the main thread is no longer woken up late in every frame (notes/09); off in build mode |
 | `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him far above a jump (at most 105 units in tests; a plain jump is 84–93) |
-| `camfx` | 0 | camera motion from the player's real movement, as in Half-Life 1: roll to the side, bob by distance, a dip on landing (`Camera.inc`, notes/08); a design option, so off by default |
+| `camfx` | 0 | camera motion from the player's real movement, as in Half-Life 1: roll to the side, bob by distance, a dip on landing (`Camera.inc`, notes/08); a design option, so off by default. The start value: FPI `camfx=1/0` overrides it while the game runs, until the line in the file changes |
 | `camroll`, `camrollspeed`, `cambob`, `camland`, `camweapon` | 1, 150, 1, 1, 0.4 | with `camfx`: roll in degrees, the speed (units/s) at which it is full, bob in units, strength of the landing dip, share of the bob the weapon gets; read again while the game runs when the file changes. `camlog=1`: test log |
 | `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second, and rises of more than 95 units above the last floor |
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |
