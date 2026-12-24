@@ -217,6 +217,7 @@ def main():
                          "entity .bin caches that earlier elevated builds made admin-only)")
     ap.add_argument("--no-leveladv", action="store_true", help="do not apply patch_leveladv.py to the built exe")
     ap.add_argument("--no-plrstate", action="store_true", help="do not apply patch_plrstate.py to the built exe")
+    ap.add_argument("--no-camfx", action="store_true", help="do not apply patch_camfx.py to the built exe")
     ap.add_argument("--no-gpu-exports", action="store_true",
                     help="do not add NvOptimusEnablement/AmdPowerXpressRequestHighPerformance to the exe")
     ap.add_argument("--no-stack", action="store_true",
@@ -353,6 +354,17 @@ def main():
                 log("plrstate patch: FPI saveplrstate / loadplrstate")
             except (SystemExit, Exception) as e:
                 log(f"WARNING plrstate patch not applied: {e}")
+        if ok and not a.no_camfx:
+            # FPI camfx=1 / camfx=0: camera motion on and off from a script (patch_camfx.py, needs portalblock)
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            try:
+                import dbpro_exe, patch_camfx
+                ex = dbpro_exe.read_exe(exe); ent = dbpro_exe.get_entry(ex, '_virtual.dat'); vd = dbpro_exe.parse_virtual(ent[1])
+                if patch_camfx.patch(vd) is not None:
+                    ent[1] = dbpro_exe.write_virtual(vd); dbpro_exe.write_exe(ex, exe)
+                log("camfx patch: FPI camfx")
+            except (SystemExit, Exception) as e:
+                log(f"WARNING camfx patch not applied: {e}")
         if ok and not a.no_stack:
             # last change of the exe: 2 MB of address space per thread stack instead of 10 (patch_stack.py)
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

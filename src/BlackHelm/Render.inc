@@ -14,10 +14,10 @@ static volatile LONG g_doCalls[5], g_doHidden[5];
 
 static LONGLONG g_doTicks[5], g_doHiddenTicks[5];   // main thread only
 typedef char (__fastcall* DrawObjFn)(void* self, void* edx, BYTE* obj);
-static int g_camFx = 0; static bool CfDrawBegin(BYTE* obj); static void CfDrawEnd(); static void CfBefore(); static void CfAfter(); static bool g_cfLogOn(); static int g_cmN = 0;   // Camera.inc
+static int g_camFx = 0; static bool g_cfBuild = false; static bool CfReady(); static bool CfDrawBegin(BYTE* obj); static void CfDrawEnd(); static void CfBefore(); static void CfAfter(); static bool g_cfLogOn(); static int g_cmN = 0;   // Camera.inc
 static char DrawObjCall(void* self, void* edx, BYTE* obj)
 {
-    bool gun = g_camFx && CfDrawBegin(obj); char r = ((DrawObjFn)g_drawObjOrig)(self, edx, obj); if (gun) CfDrawEnd(); return r;
+    bool gun = g_cmN && CfDrawBegin(obj); char r = ((DrawObjFn)g_drawObjOrig)(self, edx, obj); if (gun) CfDrawEnd(); return r;
 }
 template <int I> static char __fastcall DrawObjWrap(void* self, void* edx, BYTE* obj)
 {
@@ -127,7 +127,7 @@ static void RenderInstall(BYTE* base)
     UsInstall(base);
     if (g_diag || g_effCache) SecvInstall(base);
     // DrawObject hook: needed for skiphidden or for the diag counters; animation timing only with diag=1
-    if (!g_skipHidden && !g_diag && !g_animOnce && !g_camFx) { Log("render: skip hidden objects off, no hooks"); return; }
+    if (!g_skipHidden && !g_diag && !g_animOnce && g_cfBuild) { Log("render: skip hidden objects off, no hooks"); return; }
     g_drawObjOrig = (DWORD)(base + RVA_DRAWOBJ);
     int ok = 0;
     for (int i = 0; i < 5; i++)
@@ -363,7 +363,7 @@ static void SyncHook()
     g_rotCam(0, 0.0f, yaw, 0.0f);
     if (g_benchOpen[0] > 0) BenchOpenDoor();
     }
-    if (g_camFx && !g_benchOn) { CfBefore(); if (g_cfLogOn()) { static LONGLONG t = 0; static int n = 0; LARGE_INTEGER e, f; QueryPerformanceCounter(&e); t += e.QuadPart - s0.QuadPart; if (++n == 1000) { QueryPerformanceFrequency(&f); Log("camera: %.1f us per frame before Sync", t * 1e3 / f.QuadPart); t = 0; n = 0; } } }
+    if (CfReady() && !g_benchOn) { CfBefore(); if (g_cfLogOn()) { static LONGLONG t = 0; static int n = 0; LARGE_INTEGER e, f; QueryPerformanceCounter(&e); t += e.QuadPart - s0.QuadPart; if (++n == 1000) { QueryPerformanceFrequency(&f); Log("camera: %.1f us per frame before Sync", t * 1e3 / f.QuadPart); t = 0; n = 0; } } }
     ((void (*)())g_syncTramp)();
     if (g_cmN) CfAfter();
     LARGE_INTEGER s1; QueryPerformanceCounter(&s1); g_rSyncT += s1.QuadPart - s0.QuadPart;

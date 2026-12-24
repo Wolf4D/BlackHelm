@@ -118,7 +118,7 @@ through memory traffic, and a higher priority for the game does not help.
 
 ### Player movement
 
-These are bugs of the engine itself, present without the DLL as well.
+The first two are bugs of the engine itself, present without the DLL as well.
 
 - **The player is thrown through walls and out of the map.** When a character or an object ends up inside the player, the
   physics undoes the overlap in a single step, at any speed (up to 60 units in one frame). Fix: a step is limited to 12 units sideways,
@@ -128,6 +128,11 @@ These are bugs of the engine itself, present without the DLL as well.
   start whenever the vertical speed is about zero, floor or not. Fix: the script's conditions are corrected in memory, and a jump
   starts only from a floor. The edge of a ledge no longer throws the player far up: 105 units at
   most in the tests, a plain jump is 84–93 (`jumpfix=1`).
+- **Camera motion as in Half-Life 1** (an option, off by default): the view rolls a little when the player moves sideways,
+  bobs with the steps and dips on landing. A script can only do this badly: the camera's Z angle is a roll in one
+  direction of view and a nod in another. The DLL takes the real speed of the player and turns the view itself; aiming
+  does not change. `camfx=1` in `BlackHelm.ini` switches it on at the start; the new FPI action `camfx=1` / `camfx=0`
+  (ID 1904, `patch_camfx.py`) switches it at any time and overrides the ini. Strength: `camroll` (degrees), `cambob`, `camland`.
 - Still open: a player was seen stuck once in the airlock doorway of the test level; the cause is not known (`notes/08_findings.md`).
 
 ### Level loading (CloseContacts: 31.6 → ~8.7 s)
@@ -245,8 +250,8 @@ python tools\fpsc_build.py --elevate --name MyGame --out builds ^
 ```
 - The engine needs administrator rights, so `--elevate` brings up a UAC prompt.
 - The script backs up the install's files before the build and restores them afterwards.
-- The built exe gets `gpu_exports`, `patch_leveladv` and `patch_plrstate` (turn the last two off with `--no-leveladv`
-  and `--no-plrstate`). `BlackHelm.dll` and `BlackHelm.ini` are put next to the exe.
+- The built exe gets `gpu_exports`, `patch_leveladv`, `patch_plrstate` and `patch_camfx` (turn the last three off
+  with `--no-leveladv`, `--no-plrstate` and `--no-camfx`). `BlackHelm.dll` and `BlackHelm.ini` are put next to the exe.
 - `patch_stack` gives each thread 2 MB of address space for its stack instead of 10 (`--no-stack` turns it off): about
   250 MB more free addresses in the 4 GB.
 - dgVoodoo is not put into the game. `--dgvoodoo DIR` copies `D3D9.dll` and `dgVoodoo.conf` from that folder: no gain on an
