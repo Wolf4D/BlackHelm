@@ -126,6 +126,12 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
 - The jump faults are in the script, at 0x686a5a, 0x6872e3 (head bump), 0x686977 (ground test) and 0x684303 (start condition) of the v3.4 listing.
   v3.5 has the same code shifted, so `jumpfix` finds the places by pattern.
 
+### The camera
+- `var_bab/baf/bb3` is the player's place, camera 0 stands there plus the engine's own small bob. The order of the camera angles is X, Y, Z, so **Z turns the view
+  around the Z axis of the world**: a roll when looking along Z, a nod when looking along X. A script cannot roll the view properly with `$CAZ`; `camfx` turns the view matrix.
+- Walking speed is 150 units/s. The script sets the speed anew every frame: it starts with a short run-up, stops at once and turns at once; in a jump the horizontal speed is frozen.
+- The held weapon is an ordinary object placed in the world at the eye, so a camera moved behind the script's back leaves it behind. The sky is object 0xFE63.
+
 ### Shots and ray casts
 - `IntersectObject` and `GetStaticRayCast` call `D3DXIntersectTri` for every triangle of the objects near the line. The loops are in
   `DBProBasic3DDebug`: `+0x15DDD` (parts of an object, most of the work) and `+0x3B681` (one mesh). One shot cost 44–75 ms (`hitfast`).
@@ -220,6 +226,8 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `plrpush` | 12 | bug fix: the most units physics may move the player sideways in one step; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
 | `finetimer` | 1 | Windows timer step of 1 ms for the game (`timeBeginPeriod`): the main thread is no longer woken up late in every frame (notes/09); off in build mode |
 | `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him far above a jump (at most 105 units in tests; a plain jump is 84–93) |
+| `camfx` | 0 | camera motion from the player's real movement, as in Half-Life 1: roll to the side, bob by distance, a dip on landing (`Camera.inc`, notes/08); a design option, so off by default |
+| `camroll`, `camrollspeed`, `cambob`, `camland`, `camweapon` | 1, 150, 1, 1, 0.4 | with `camfx`: roll in degrees, the speed (units/s) at which it is full, bob in units, strength of the landing dip, share of the bob the weapon gets; read again while the game runs when the file changes. `camlog=1`: test log |
 | `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second, and rises of more than 95 units above the last floor |
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
@@ -267,7 +275,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 - `src/BlackHelm/` — the DLL: `BlackHelm.cpp` (core, portal hook, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
   `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
   `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`, `TexDefault.inc`, `Anim.inc` (`animkey`), `Skin.inc` (`skinfast`),
-  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
+  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
 - `tools/` — exe parsing and rebuilding, engine patches (`patch_*.py`), building without the editor, test copy preparation, portal and room analysis.
 - `notes/` — write-ups by topic, in Russian (00 exe format, 01 portals, 02 level transitions, 03 portalblock and zones, 04 test level, 05 maps,
   06 build, 07 GPU, 08 findings, 09 CPU profile and loading).

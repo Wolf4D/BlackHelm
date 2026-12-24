@@ -166,3 +166,11 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - User report: jumps depend on the frame rate. Same jump from flat floor (1650 -3400) with a frame limiter (`testslow=1`): 84-93 units and 1.4 s in the air at 35 FPS and more; slower than 30 FPS the physics clamps its step to 1/30 s, so the jump keeps its height but goes in slow motion (1.6 s at 25 FPS). The engine alone does the same.
 - What the user met was a fault of the version of 12-23: a player standing still has no contacts, so after 0.5 s he did not count as standing and could not jump at all (0 of 18). Fixed: also standing when the height has not changed by 0.3 for 0.45 s of physics time (18 of 18). The tests of 12-23 only jumped while walking.
 - The wall over the airlock door has a narrow ledge (touch at y 686, z -3490). Pressed against its edge in a jump, the physics turns forward speed into speed up (14 -> 33 -> 52), and the version of 12-23 also took the edge (normal.y 0.66-0.71) for a floor and allowed a second jump: 146 units. Now a floor needs normal.y > 0.8, and in the air the physics may not add more speed up than a plain jump has at that height. Highest at the ledge since: 105.
+
+## Camera motion as in Half-Life 1 (`camfx`, 2026-12-24)
+- Before: `plrcamera.fpi` played tables of `$CAZ` angles by a timer while W, A, S or D was down, the same for every direction, and the engine's Z angle is a roll only for a player looking along the world's Z axis (at yaw 90 it nods).
+- `camfx=1` (`Camera.inc`): the speed is taken from the player's body; the view is turned and moved right before `Sync` and put back right after it, so the script never sees it. The weapon is drawn with the view matrix of the unmoved camera.
+- Checked: roll to the correct side at yaw 90 and 222, the weapon stays in place, the pistol's hit mark is at the crosshair; 826 frames with an offset, the camera put back exactly in all; 14-19 us per frame.
+- Not checked: cut scenes, water, ladders, lifts, slow motion, a real play.
+- In `test\cc_lm2` the script keeps only the kick of a shot and the wider view when running; the old one is in `before_2026-12-24`.
+- The step after this one: friction and acceleration for the movement itself, then jumps (gravity, air control).
