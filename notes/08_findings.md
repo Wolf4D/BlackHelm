@@ -145,6 +145,16 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - The script compares the height after its volume cast with the wanted one and turns the speed around if it is lower by anything (v3.4: 0x686a5a and 0x6872e3, `y - wanted < 0 and speed > 5`). Next to a wall the cast lowers the player slightly.
 - `jumpfix=1` writes -1.5 in place of 0 at both places at run time (found by pattern). At one wall, 8 jumps per series: 4 and 6 good with 0, 8 with -1.5; with the final DLL 15 of 16 (one press did nothing).
 
+## Jump key held: the player bounces like a ball (`jumpfix`, 2026-12-24)
+- User report: with the key held and a short jump (head against the ceiling) he jumps again on landing. The script asks whether the key is down (v3.5: var_2b24, from `KeyState`), not whether it was pressed.
+- Now one press gives one jump: once a jump has started, the start condition stays closed until the key is let go. A press in the air that is still held on landing does start a jump.
+- Same test before / after: key held 2.5 s under a low ceiling 9 jumps / 1; held 3.2 s in the open 4 / 1; three short presses 3 / 3; two jumps with a run 2 / 2.
+
+## Jump and landing sounds seem late (2026-12-24)
+- The game starts them in time: `leap.wav` in the frame of the jump, `land.wav` 17-35 ms before the floor contact; `PlaySound` takes 0.02-0.2 ms. The same with the engine's own gravity.
+- The rest is outside the game. Wireless headphones: about 205 ms from `PlaySound` to the sound by the time stamps of Windows, the same in a small DirectSound program without the game (which hands the sound over in 31 ms); another output of the same PC: about 90 ms.
+- `voices/player/land.wav` itself begins with 119 ms of near silence (`leap.wav`: 16 ms). In `test\cc_lm2` the first 110 ms are cut (original in `before_landwav`): the hit comes 219 ms after `PlaySound` instead of 328 on the same headphones. The FPS Creator install and `C:\Slipgate Build` still have the original.
+
 ## Player stuck in the airlock doorway, CC_LM2 (2026-12-23, open)
 - Reported by the user at (1645 621 -3504), in the plane of `Airlock_doors` (1650 600 -3501, `airlock_door_remote.fpi`, opened with E at the switch at 1995 652 -3646). Cause not found yet.
 - The closed door is a body of its own (ODE id 10286 in these runs, type 2, 4 units thick); it is gone while the door is open, and it was not there when the user stood in the doorway.

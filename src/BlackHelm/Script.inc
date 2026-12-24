@@ -54,6 +54,8 @@ static void __cdecl SetGravHook(int id, int on)
 // a jump, the physics turns his forward speed into speed up. In the air the physics may not leave him more speed up than a plain jump (84 at the
 // floor, 0 at 92 units) has at that height; a speed set by the script itself (ladders) stays.
 // The game's code has no fixed address, so the two places are looked for once, in the first physics step.
+// Fourth fault: the script asks whether the jump key is down, not whether it was pressed. With the key held the player jumped again on every landing,
+// under a low ceiling several times a second. Now one press gives one jump; the key has to be let go before the next.
 static int g_jumpFix = 1;
 static bool JfMatch(const BYTE* p)      // -1 = any byte (addresses)
 {
@@ -63,6 +65,7 @@ static bool JfMatch(const BYTE* p)      // -1 = any byte (addresses)
     return true;
 }
 static float g_jumpGo = 0; static DWORD g_floorAt = 0; static float g_floorY = 0; static bool g_jumpGoOn = false;
+static int* g_jumpKey = 0, *g_jumping = 0;            // the script's "jump key is down" and "in a jump"
 static bool JfStart(BYTE* p, DWORD speed)   // speed = address of the script's measured vertical speed; the jump condition is up to 0x6000 before p
 {
     static const short k[] = { 0x50, 0xA1,-2,-2,-2,-2, 0x50, 0xBB,-1,-1,-1,-1, 0xFF,0xD3, 0x5B, 0xA3,-1,-1,-1,-1, 0x58, 0xB8,1,0,0,0, 0x50, 0xA1,-1,-1,-1,-1,
@@ -75,7 +78,7 @@ static bool JfStart(BYTE* p, DWORD speed)   // speed = address of the script's m
         if (ok) { at = q + 2; n++; }
     }
     if (n != 1) return false;
-    float* go = &g_jumpGo; g_jumpGoOn = true; WriteCode(at, &go, 4); return true;
+    g_jumpKey = *(int**)(at + 26); g_jumping = *(int**)(at + 55); float* go = &g_jumpGo; g_jumpGoOn = true; WriteCode(at, &go, 4); return true;
 }
 static bool JfGround(BYTE* p)           // p = the first head bump place; its ground test is a little before it
 {
@@ -192,6 +195,8 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
         if (b && rest >= 0.45f) { if (g_plrStuck && fabsf(y - g_floorY) > 8) Log("player: at rest at %.0f (last floor %.0f), step %.4f", y, g_floorY, dt); g_floorAt = GetTickCount(); g_floorY = y; }
         static bool said = false; if (g_testSlow && !said) { said = true; Log("test: physics step %.4f", dt); }
         g_jumpGo = b && GetTickCount() - g_floorAt <= 500 && fabsf(*(float*)(b + 0x9C) - g_floorY) < 4 ? 0.0f : -1000.0f;
+        static bool used = false; if (*g_jumpKey != 1) used = false; else if (g_jumping[0] || g_jumping[1] > 0) used = true;       // [1]: frames left before the next jump
+        if (used) g_jumpGo = -1000.0f;
     }
     MvStep(dt);
     if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); MvAfter(); return; }
