@@ -2,9 +2,10 @@
 
 An extender for the **BIMA** engine (Black Ice Mod Advanced, the FPS Creator branch built on Dark Basic Pro), made for the
 game Slipgate. There is no engine source: everything is done from a disassembly of the exe and through hooks in its DLLs.
-It fixes rendering, level loading and the build process, and adds new FPI commands.
+It fixes rendering, frame rate drops in fights, player movement, level loading, memory use and the build process, and adds
+new FPI commands.
 
-Details, measurements and evidence: [ENGINE.md](ENGINE.md) (engine summary) and `notes/` (write-ups by topic, in Russian).
+Details, measurements and evidence: [ENGINE.md](ENGINE.md) (engine summary) and `notes/` (write-ups by topic, in Russian and English).
 
 ## How it works
 
@@ -19,13 +20,13 @@ code and applies the relocations. The extender works at three levels:
    cave up like any other code. This is how `BlackHelm.dll` gets loaded, new FPI keywords are registered
    (`actword$()` entries with free IDs plus a branch at the end of the action dispatcher), and engine logic is changed.
 2. **BlackHelm.dll.** The patched engine loads it with `load dll` and calls it with `call dll`. In `DllMain` it hooks
-   functions in the plugin DLLs (rendering, d3dx, texture and level loading, the message loop): import table entries are
+   functions in the plugin DLLs (rendering, animation, physics, d3dx, texture and level loading, the message loop): import table entries are
    replaced, and a few functions are patched in place after a byte check. Each fix has its own key in `BlackHelm.ini`
    next to the exe (the full table is in ENGINE.md, section 5). Engine globals and subroutines are reached through
    addresses the code caves pass in.
 3. **Build tools.** A headless game build, texture conversion at build time, and patches applied to the built exe.
 
-When the engine runs in build mode (`-b`), all runtime speed-ups are off and only the build fixes work: with texture
+When the engine runs in build mode (`-b`), all runtime speed-ups and the player movement fixes are off and only the build fixes work: with texture
 caches on, the lightmapper produced broken lightmaps.
 
 ## Fixes
@@ -76,6 +77,53 @@ caches on, the lightmapper produced broken lightmaps.
   `E_OUTOFMEMORY`. Fix: at start the DLL reserves a heap and a pool of 64 KB slots below 2 GB and redirects all of d3dx's
   memory there through its import table (`malloc`/`new`/`HeapAlloc`, large `VirtualAlloc`), with the old path as a
   fallback (`d3dxheap`, `d3dxpool`).
+
+### Fights and hitches
+
+The game is limited by one processor thread, and in fights the engine's own work on that thread doubles. Measured on a
+Ryzen 9 8940HX with an RTX 5070; the method and all numbers are in `notes/09_cpu_profile.md`.
+
+- **Every animated bone is searched from the first key.** For each bone and frame the engine walks the list of matrix keys
+  from the start (195 keys on average). Fix: the key is found by bisection and the engine computes the matrix from it
+  (`animkey=1`, about −2 ms per frame in a fight).
+- **Characters are deformed one vertex at a time.** Skinning runs on the CPU in x87 code with a matrix multiply per vertex
+  and bone. Fix: the same sums with SSE (`skinfast=1`, 89 → 17.5 µs for a mesh of 1849 vertices; positions differ by
+  0.000015 at most).
+- **Objects at rest never fall asleep.** The script calls `ODE_SetGravity` for every physics object in every frame, and the
+  command wakes the body even when nothing changes, so the contact solver works on objects that lie still. Fix: a call
+  that changes nothing does not wake; a sleeping body is still woken briefly every 32 frames, so that it falls if its
+  support is gone (`odesleep=1`, about −2 ms per frame in a fight).
+- **A shot tests every triangle near its line.** Shots are ray casts through `D3DXIntersectTri`, with 44–75 ms spent in one
+  frame. Fix: parts of models whose box the line misses are left out, and in the rest a quick test comes before the exact one;
+  everything close goes to the engine's own test (`hitfast=1`; 95% of the parts are left out, no hit lost in the check against the
+  engine). Every line is judged separately, so shotgun pellets are handled correctly.
+- **Growing an array copies it element by element.** When something new appears, the script makes seven arrays of 17,000
+  elements one longer, up to five times in a frame: 10–15 ms. Fix: a plain copy loop for one-dimensional arrays
+  (`dimfast=1`, 0.142 → 0.015 ms per array). With `hitfast` the worst frame of the test fight went from 62–75 to 35 ms.
+- **Seconds at half speed for no visible reason.** The main thread waits a moment in every frame, and with the usual Windows
+  timer step it is woken up late. Fix: a timer step of 1 ms (`finetimer=1`, 107 → 137 FPS standing in the start hall).
+- **Windows moves the game between groups of cores.** On processors with several groups that have an L3 cache each (AMD with
+  two chiplets) the game ends up on the group where all other programs run. Fix: it is kept on the group with the least
+  other work, checked every 5 s (`cores=1`, 63 → 73 FPS in a heavy view). On other processors it does nothing.
+- **`SetVector4` looks its vector up twice**, ~5400 calls per frame. Replaced by one short function (`fastvec=1`); the gain is
+  within the noise.
+
+Other programs matter as much as any of this: a busy background program can cost a third of the frame rate or more, mostly
+through memory traffic, and a higher priority for the game does not help.
+
+### Player movement
+
+These are bugs of the engine itself, present without the DLL as well.
+
+- **The player is thrown through walls and out of the map.** When a character or an object ends up inside the player, the
+  physics undoes the overlap in a single step, at any speed (up to 60 units in one frame). Fix: a step is limited to 12 units sideways,
+  and overlaps with movable bodies are pushed apart gradually; walls and floors behave as before (`plrpush=12`).
+- **Jumps are lost, cut short or start in the air.** Three faults in the engine script: next to a wall any tiny loss of height
+  counts as a head bump, in the first frame of a jump the ground test uses the speed from before the jump, and a jump may
+  start whenever the vertical speed is about zero, floor or not. Fix: the script's conditions are corrected in memory, and a jump
+  starts only from a floor. The edge of a ledge no longer throws the player far up: 105 units at
+  most in the tests, a plain jump is 84–93 (`jumpfix=1`).
+- Still open: a player was seen stuck once in the airlock doorway of the test level; the cause is not known (`notes/08_findings.md`).
 
 ### Level loading (CloseContacts: 31.6 → ~8.7 s)
 

@@ -71,7 +71,7 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
   run after every build) make a laptop give the game the discrete GPU. The values must not lie inside the
   export directory range — Windows would treat them as forwarders (notes/07).
 
-## 3. Rendering
+## 3. Rendering, physics and the script
 
 ### Portals and BSP
 - Portals are static: at load, segment limbs are added with `make static limb …, tportalblocker`, then
@@ -102,6 +102,46 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
 - Every frame the script checks that `water\Bubble.png` and `post-depthoffield.fx` exist (~75 µs per check) — `existhot`.
 - dgVoodoo (D3D9 → D3D11): on the RTX no real difference now (78 FPS against 80–82 without it), on the integrated AMD it gives 31 FPS against 25 (heavy view, 2026-12-23). Not put into builds by default; `fpsc_build.py --dgvoodoo DIR` adds it.
 - The integrated AMD Radeon 610M is adapter 0, so without the hint exports the game renders on it, not on the RTX.
+
+### Animation and skinning
+- Both run on the CPU, inside `Sync`. In a fight animation took 19–24% of `Sync` and skinning 11–13% before the fixes.
+- Animation: `DBProBasic3DDebug+0x265CC`; the key of a bone is looked for at `+0x25BC0` from key 0 (keys of 132 bytes, 195 walked on
+  average). A start index exists (`anim+0x138`), but the engine never sets it to anything but 0 (`animkey`).
+- Skinning: `+0x2F3A4(obj, frame, mesh)`, x87, one matrix multiply per vertex and bone (`skinfast`). Changed meshes get the flag
+  `+0x3E9`, and the uploader `+0x1FCC` then locks the whole vertex buffer with flags 0.
+
+### Physics (ODE)
+- `DBProODEDebug`: the object array is `+0x7C42C`..`+0x7C430`, 220 bytes per entry (body +4, geom +8, id +0x10, type +0x68). In a body:
+  position +0x98, speed +0xE8. The step is at `+0xDE1B`, the contact handler at `+0x6090`.
+- The solver is `QuickStep` (`+0x286BF`, 20 iterations, unoptimized build). ODE puts bodies at rest to sleep, but `ODE_SetGravity` wakes
+  them on every call, and the script calls it for each object every frame: 86 of 137 bodies in CloseContacts were never asleep (`odesleep`).
+  Lifts with things on them, barrels and shot objects have not been tested separately with `odesleep`.
+- There is one step per frame, time runs 3x, and the step is clamped below 30 FPS: jumps keep their height but go in slow motion.
+
+### The player
+- The player is an ODE sphere, object id 0xFFFE, mass 500, radius ~21. The script sets its velocity every frame (X and Z clamped to 60).
+- Its contacts get an ERP of 1.1 and there is no limit on the correcting speed, so an overlap is undone in one step: a body inside the player
+  throws him through walls (`plrpush`). ODE's own limit (max correcting velocity) is no cure: he then sticks to walls and cannot jump there.
+- A plain jump starts with speed 84 and rises 84–93 units. A player at rest has no contacts at all; while walking he floats 1–2 units above the floor.
+- The jump faults are in the script, at 0x686a5a, 0x6872e3 (head bump), 0x686977 (ground test) and 0x684303 (start condition) of the v3.4 listing.
+  v3.5 has the same code shifted, so `jumpfix` finds the places by pattern.
+
+### Shots and ray casts
+- `IntersectObject` and `GetStaticRayCast` call `D3DXIntersectTri` for every triangle of the objects near the line. The loops are in
+  `DBProBasic3DDebug`: `+0x15DDD` (parts of an object, most of the work) and `+0x3B681` (one mesh). One shot cost 44–75 ms (`hitfast`).
+- A shotgun shot is 11 separate lines (`iterate` in `gunspec.txt`), one for each pellet.
+
+### Script arrays
+- `ReDimCore` in `dbprocore` makes a new array and copies the elements one by one inside nine nested loops. The script makes seven arrays of 17,000
+  elements one longer whenever something new appears, up to five times in a frame: 10–15 ms (`dimfast`).
+- A one-dimensional array is a table of element pointers with a 0x38-byte header in front (`dim[10]`, count, element size, type).
+
+### Processor, timer, other programs
+- The main thread waits in every frame (the call was not found) and with the default timer step wakes up late: seconds with twice the time outside `Sync`
+  (`finetimer`).
+- On a processor with two chiplets Windows keeps the game on the one where other programs run (`cores`).
+- A busy program in the background costs a third of the FPS or more. The cause is mostly memory traffic: one thread copying large arrays takes the game from ~100
+  to 33 FPS even from the other chiplet. A higher priority class does not help.
 
 ## 4. Level loading
 
@@ -179,7 +219,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `odesleep` | 1 | `ODE_SetGravity`, called by the script for every physics object in every frame, no longer wakes bodies at rest |
 | `plrpush` | 12 | bug fix: the most units physics may move the player sideways in one step; without it a character or object inside the player throws him through walls and out of the map (0 = off) |
 | `finetimer` | 1 | Windows timer step of 1 ms for the game (`timeBeginPeriod`): the main thread is no longer woken up late in every frame (notes/09); off in build mode |
-| `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him higher than a jump |
+| `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him far above a jump (at most 105 units in tests; a plain jump is 84–93) |
 | `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second, and rises of more than 95 units above the last floor |
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
@@ -197,7 +237,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `diag`, `fxlog`, `texlog`, `filestats` | 0 | diagnostics |
 | `shot`, `shotname`, `benchcam`, `autocapture`, `autodump`, `dumpraw`, `portallist` | — | frame shots (BMP), test camera, frame capture, graph dumps |
 
-**In build mode** (` -b` on the command line) all runtime speed-ups are forced off; only
+**In build mode** (` -b` on the command line) all runtime speed-ups, `plrpush` and `jumpfix` are forced off; only
 `buildmips`, `buildtex` and `buildvweap` work. With the texture caches on, the lightmapper produced broken lightmaps (blurry blobs instead of wall textures).
 
 ### What the DLL must not do
@@ -211,7 +251,12 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 
 - Build test copies from one set: the author's `levelN.zip` needs `Files` from the same build (otherwise entities silently
   disappear, for example the exit switch).
-- Compare FPS only with `profile=0`: the profiler itself slows the game down by up to 2×.
+- Compare FPS only with `profile=0`: the profiler itself slows the game down by up to 2×. It can also hide a problem: it sets a 1 ms timer step,
+  so the slow seconds cured by `finetimer` never showed up in a profile.
+- Compare FPS within one run, switching the option every few seconds: runs differ by 2–5 FPS, and background programs change the result far more.
+- Replacements of engine functions have a check mode (value 2 of `animkey`, `skinfast`, `hitfast`, `dimfast`) that also runs the original and logs the
+  differences. Use it after any change to them, not for playing or FPS.
+- Test jumps both while walking and from a standstill, and at different frame rates (`testslow`).
 - Compare images with shots of the same frame (`shot=N`, `shotname`) and pairs of identical runs — two ordinary
   runs differ by up to 1–5% of pixels (the weapon sways, pickups rotate).
 - `C:\Slipgate Build` is the reference, read only.
@@ -221,7 +266,8 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 
 - `src/BlackHelm/` — the DLL: `BlackHelm.cpp` (core, portal hook, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
   `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
-  `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`; `test/` — offline occluder test.
+  `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`, `TexDefault.inc`, `Anim.inc` (`animkey`), `Skin.inc` (`skinfast`),
+  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
 - `tools/` — exe parsing and rebuilding, engine patches (`patch_*.py`), building without the editor, test copy preparation, portal and room analysis.
 - `notes/` — write-ups by topic, in Russian (00 exe format, 01 portals, 02 level transitions, 03 portalblock and zones, 04 test level, 05 maps,
   06 build, 07 GPU, 08 findings, 09 CPU profile and loading).

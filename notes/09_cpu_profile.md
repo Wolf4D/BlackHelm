@@ -492,7 +492,7 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 
 ### Skinning with SSE (2026-12-23)
 - `skinfast=1` (`Skin.inc`) replaces `DBProBasic3DDebug+0x2F3A4`. Both versions run on the same meshes, taking turns to be first: 1849-vertex meshes 89.3 -> 17.5 us, ~50-vertex ones 4.7 -> 1.5 us. Largest difference: position 0.000015 (coordinates up to 193), normals below 0.000001.
-- In the user's play with it (84 s, with fights): lowest 62 FPS, no second below 50 (before: 44 of 152, 7 of 85, 7 of 120).
+- In a fight it was measured only together with the other options: see the next section.
 - `odesleep` is on by default since this date (the user's decision).
 
 ### Fight with everything on (2026-12-23, 163 s, no profiler)
@@ -519,3 +519,4 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Growing arrays, 10-15 ms in one frame: when something new appears, the script makes seven arrays of 17000 elements one longer, up to five times in a frame. `ReDimCore` copies each element through nine nested loops. `dimfast`: 0.142 -> 0.015 ms per array, 9.5 million elements compared, 0 different.
 - Both off / on, two runs each, same route: frames with shots 44-62 and 44-75 ms -> one of 30 / none; worst frame of the fight 62 and 75 -> 35 and 35 ms. Mean 70, 71 -> 72, 75 FPS.
 - Left: about one frame of 32-35 ms per run on entering a new place (main thread waits about 18 ms in `Sync`, `DBProBasic3DDebug` +0x2010, probably a vertex buffer lock), and rare ones of 31-35 ms where several small things meet. Not measured in a real play yet.
+- The shotgun (11 pellets, each its own line; the box test is made for each line) was checked with `hitfast=2` in two more runs, few shots in each: 262810 and 222742 parts, 248358 and 209255 left out; 51.0 and 44.7 million triangles; 0 hits lost.
