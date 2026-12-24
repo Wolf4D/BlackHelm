@@ -155,6 +155,7 @@ static void PsStep(BYTE* body, const float* want)
     g_psLen = 0; g_psHit[0] = 0;
 }
 
+static void MvTouch(const float* n, float side);       // Move.inc
 static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dContact: depth +0x4C, geoms +0x50, +0x54
 {
     BYTE* g1 = *(BYTE**)(c + 0x50), *g2 = *(BYTE**)(c + 0x54), *a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430);
@@ -162,6 +163,7 @@ static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dCon
     {
         BYTE* me = *(BYTE**)(a + 8), *other = g1 == me ? g2 : g2 == me ? g1 : 0; if (!other) break;
         if (g_plrStuck) PsContact(c, other);
+        MvTouch((float*)(c + 0x3C), g1 == me ? 1.0f : -1.0f);
         BYTE* mine = *(BYTE**)(a + 4);           // contact point +0x2C, normal +0x3C
         if (mine && fabsf(*(float*)(c + 0x40)) > 0.8f && *(float*)(c + 0x30) < *(float*)(mine + 0x9C)) {
             float y = *(float*)(mine + 0x9C);
@@ -177,6 +179,8 @@ static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dCon
     }
     return ((OdeContactFn)((BYTE*)g_ppMod + 0xD388))(world, group, c);
 }
+static void MvStep(float dt); static float MvRise(), MvHigh();     // Move.inc
+static void MvAfter();
 static void __cdecl OdeStepHook(BYTE* world, float dt)
 {
     static bool first = true; if (first) { first = false; if (g_jumpFix) JumpFix(); }
@@ -189,11 +193,12 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
         static bool said = false; if (g_testSlow && !said) { said = true; Log("test: physics step %.4f", dt); }
         g_jumpGo = b && GetTickCount() - g_floorAt <= 500 && fabsf(*(float*)(b + 0x9C) - g_floorY) < 4 ? 0.0f : -1000.0f;
     }
-    if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); return; }
+    MvStep(dt);
+    if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); MvAfter(); return; }
     BYTE* a = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *body = 0;
     for (; a < e; a += 220) if (*(int*)(a + 0x10) == 0xFFFE) { body = *(BYTE**)(a + 4); break; }   // the player's sphere
     float o[3], want[3]; if (body) { memcpy(o, body + 0x98, 12); memcpy(want, body + 0xE8, 12); }
-    ((OdeStepFn)g_ppTramp)(world, dt);
+    ((OdeStepFn)g_ppTramp)(world, dt); MvAfter();
     if (!body) return;
     float* p = (float*)(body + 0x98), *v = (float*)(body + 0xE8), side = g_plrPush, up = 1.5f * side, down = 4 * side;
     float dx = p[0] - o[0], dy = p[1] - o[1], dz = p[2] - o[2], d = sqrtf(dx * dx + dz * dz); bool cut = false;
@@ -206,7 +211,7 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
     }
     if (g_jumpGoOn && GetTickCount() - g_floorAt > 60)
     {
-        float h = (p[1] - g_floorY) / 92, most = h < 0 ? 84.0f : h < 1 ? 84 * sqrtf(1 - h) : 0; if (want[1] > most) most = want[1];
+        float h = (p[1] - g_floorY) / (92 * MvHigh()), up0 = 84 * MvRise(), most = h < 0 ? up0 : h < 1 ? up0 * sqrtf(1 - h) : 0; if (want[1] > most) most = want[1];
         if (v[1] > most) v[1] = most;
     }
     if (g_plrStuck) PsStep(body, want);

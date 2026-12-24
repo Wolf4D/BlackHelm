@@ -174,4 +174,13 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - Checked: roll to the correct side at yaw 90 and 222, the weapon stays in place, the pistol's hit mark is at the crosshair; 826 frames with an offset, the camera put back exactly in all; 14-19 us per frame.
 - Not checked: cut scenes, water, ladders, lifts, slow motion, a real play.
 - In `test\cc_lm2` the script keeps only the kick of a shot and the wider view when running; the old one is in `before_2026-12-24`.
-- The step after this one: friction and acceleration for the movement itself, then jumps (gravity, air control).
+
+## Inertia, gravity and air control as in Half-Life 1 (`plrinertia`, `plrgravity`, `plrjump`, 2026-12-24)
+- Place: v3.5 0x6880c4, `mov eax, [speed x]` right before the volume cast, becomes a call of the DLL (found by pattern in the first physics step, only when an option is on). The other script variables are read by their v3.5 offsets from that address; six of them are checked against the code first.
+- Units: the script's speeds are a third of units per second (walking = 50); the physics step gets 3x the time. The physics keeps the speed it is given on an open floor exactly, floor friction does nothing.
+- Measured: full speed after ~0.25 s, a stop takes ~0.5 s and 28-32 units at 33, 60 and ~100 FPS.
+- Walls: the part of the speed into a wall is taken away as far as the physics took it (contacts with normal.y below 0.5), the rest slides along.
+- `plrgravity=2.2`: jump 76-90 units, 0.90-0.94 s (engine: 81-91, 1.3-1.4 s), 135-141 units far instead of 188-199, the same at 33, 60 and ~100 FPS; the last 28 running jumps all good. `plrjump=0.6`: 55 units. Extra gravity stops at a falling speed of 200 so that one step stays shorter than the player. Fall damage goes by height (script 0x688c04), so it does not change.
+- As in Half-Life, a key against the flight brakes hard, a key along it adds at most `plrair`.
+- Stairs (700..790, -3835): up and down with and without inertia. Not tested: water, ladders, lifts, slow motion, a real play.
+- **Engine fault found: the volume cast sticks at floor seams.** Starts from z = -3200/-3300 (grid lines): the cast returns its start point although nothing is there. 6 units further the script takes this for a wall, pushes back and sets the run-up to 5: the player stands still with the key held. In one run: 5 of 8 starts without inertia, 2 of 8 with it. May be the cause of the airlock door case (doors stand on grid lines). A fix must tell a false hit from a wall that only the cast knows. Two early jumps cut at the start next to such lines (the head bump check compares with the same cast) are probably the same fault.

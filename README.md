@@ -133,6 +133,11 @@ The first two are bugs of the engine itself, present without the DLL as well.
   direction of view and a nod in another. The DLL takes the real speed of the player and turns the view itself; aiming
   does not change. `camfx=1` in `BlackHelm.ini` switches it on at the start; the new FPI action `camfx=1` / `camfx=0`
   (ID 1904, `patch_camfx.py`) switches it at any time and overrides the ini. Strength: `camroll` (degrees), `cambob`, `camland`.
+- **Movement as in Half-Life 1** (options, off by default). The engine sets the player's speed anew in every frame: he stops and
+  turns at once, and a jump flies on with the speed it began with, slowly, as on the Moon. `plrinertia=1` adds acceleration, friction,
+  sliding along walls and a little steering in the air. `plrgravity=2.2` gives the gravity of Half-Life: a jump is as high as before
+  but takes 0.9 s instead of 1.4, so it is also about a third shorter: check wide gaps in finished levels. `plrjump` sets the height.
+  The numbers can be changed in `BlackHelm.ini` while the game runs.
 - Still open: a player was seen stuck once in the airlock doorway of the test level; the cause is not known (`notes/08_findings.md`).
 
 ### Level loading (CloseContacts: 31.6 → ~8.7 s)

@@ -131,6 +131,7 @@ This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll`
 - `var_bab/baf/bb3` is the player's place, camera 0 stands there plus the engine's own small bob. The order of the camera angles is X, Y, Z, so **Z turns the view
   around the Z axis of the world**: a roll when looking along Z, a nod when looking along X. A script cannot roll the view properly with `$CAZ`; `camfx` turns the view matrix.
 - Walking speed is 150 units/s. The script sets the speed anew every frame: it starts with a short run-up, stops at once and turns at once; in a jump the horizontal speed is frozen.
+- **The script's volume cast can stick at a floor seam** (lines of the 100-unit grid): it returns the place it started from, though nothing is there; 6 units further the script pushes the player back and cuts his run-up. Happens without the DLL's inertia as well (notes/08). Not fixed.
 - The held weapon is an ordinary object placed in the world at the eye, so a camera moved behind the script's back leaves it behind. The sky is object 0xFE63.
 
 ### Shots and ray casts
@@ -229,6 +230,9 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `jumpfix` | 1 | bug fix: jumps are no longer lost or stopped at the start, a jump starts only when a floor is under the player, and the edge of a ledge no longer throws him far above a jump (at most 105 units in tests; a plain jump is 84–93) |
 | `camfx` | 0 | camera motion from the player's real movement, as in Half-Life 1: roll to the side, bob by distance, a dip on landing (`Camera.inc`, notes/08); a design option, so off by default. The start value: FPI `camfx=1/0` overrides it while the game runs, until the line in the file changes |
 | `camroll`, `camrollspeed`, `cambob`, `camland`, `camweapon` | 1, 150, 1, 1, 0.4 | with `camfx`: roll in degrees, the speed (units/s) at which it is full, bob in units, strength of the landing dip, share of the bob the weapon gets; read again while the game runs when the file changes. `camlog=1`: test log |
+| `plrinertia` | 0 | the player speeds up, slows down and turns as in Half-Life 1, keeps his speed in a jump and can steer a little in the air (`Move.inc`, notes/08); a design option |
+| `plraccel`, `plrfriction`, `plrstop`, `plrair` | 10, 4, 45, 15 | with `plrinertia`: acceleration and friction per second (less friction = longer slide), the speed (units/s) below which the braking stays constant, the most speed the keys give in the air. Read again while the game runs |
+| `plrgravity`, `plrjump` | 1, 1 | gravity off the floor (1–4) and jump height (0.2–3) as multiples of the engine's. 2.2 = the gravity of Half-Life 1: same height, 0.9 s in the air instead of 1.4, and jumps a third shorter. Work without `plrinertia`; need `jumpfix` or `plrpush`. `plrlog=1`: test log |
 | `plrstuck` | 0 | test only: 1 = log what holds the player when a movement key is down and he does not move for half a second, and rises of more than 95 units above the last floor |
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
@@ -276,7 +280,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 - `src/BlackHelm/` — the DLL: `BlackHelm.cpp` (core, portal hook, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
   `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
   `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`, `TexDefault.inc`, `Anim.inc` (`animkey`), `Skin.inc` (`skinfast`),
-  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
+  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Move.inc` (`plrinertia`, `plrgravity`, `plrjump`), `Hit.inc` (`hitfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
 - `tools/` — exe parsing and rebuilding, engine patches (`patch_*.py`), building without the editor, test copy preparation, portal and room analysis.
 - `notes/` — write-ups by topic, in Russian (00 exe format, 01 portals, 02 level transitions, 03 portalblock and zones, 04 test level, 05 maps,
   06 build, 07 GPU, 08 findings, 09 CPU profile and loading).

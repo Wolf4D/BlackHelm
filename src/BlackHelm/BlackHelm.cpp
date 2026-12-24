@@ -508,6 +508,7 @@ static bool IsCallTo(BYTE* at, BYTE* target)
 #include "Camera.inc"
 #include "Cores.inc"
 #include "Script.inc"
+#include "Move.inc"
 #include "Anim.inc"
 #include "Skin.inc"
 #include "Hit.inc"
