@@ -106,6 +106,9 @@ static bool PIsExecFast(DWORD a)
     return ex;
 }
 
+// hitch=N (with profile=1): every frame longer than N ms is logged with what the samples taken in it were busy with.
+struct HitchS { LONGLONG t; DWORD key, mod, lkey, lmod, okey, omod; };
+static HitchS g_hs[4096]; static DWORD g_hsN = 0;
 static DWORD PCallTarget(DWORD ret);
 static void PSample(HANDLE th)
 {
@@ -183,6 +186,11 @@ static void PSample(HANDLE th)
                 }
             }
             PAdd(g_pCmd, key, mod);
+            if (g_hitchMs > 0)
+            {
+                LARGE_INTEGER ht; QueryPerformanceCounter(&ht); HitchS& hs = g_hs[g_hsN++ & 4095];
+                hs.t = ht.QuadPart; hs.key = key; hs.mod = mod; hs.lkey = fLeafKey; hs.lmod = (DWORD)(m + 1); hs.okey = fOwnKey; hs.omod = (DWORD)(fOm + 1);
+            }
             if (g_focusAddr && mod && mod < 0xFFFD && (DWORD)g_pMods[mod - 1].base + key == g_focusAddr)
             { g_pFocN++; PAdd(g_pFocLeaf, fLeafKey, (DWORD)(m + 1)); if (fOm != -2) PAdd(g_pFocOwner, fOwnKey, (DWORD)(fOm + 1)); }
             if (g_syncAddr && mod < 0xFFFD && mod && (DWORD)g_pMods[mod - 1].base + key == g_syncAddr)
@@ -260,6 +268,44 @@ static DWORD PCallTarget(DWORD ret)
 }
 
 static int PCmp(const void* a, const void* b) { return (int)((const PBucket*)b)->n - (int)((const PBucket*)a)->n; }
+
+static int HitchName(char* o, int cap, DWORD key, DWORD mod)
+{
+    if (mod == kCmdInProgram) return _snprintf(o, cap, "program"); if (mod == kCmdLost) return _snprintf(o, cap, "lost");
+    int i = (int)mod - 1; if (i < 0 || i >= g_pModN) return _snprintf(o, cap, "?%08X", key);
+    char ex[96]; PExportName(i, key, ex, sizeof ex); return _snprintf(o, cap, "%s+%X%s", g_pMods[i].name, key, ex);
+}
+// The main thread only leaves a request: it must not hold g_pcs, the sampler suspends it at any moment.
+static volatile LONG g_hrN = 0; static struct { LONGLONG from, to; double ms; } g_hr[16];
+static void HitchCheck(LONGLONG from, LONGLONG to, double ms)
+{
+    if (!g_profile || ms < g_hitchMs || ms > 400) return;
+    int i = g_hrN & 15; g_hr[i].from = from; g_hr[i].to = to; g_hr[i].ms = ms; InterlockedIncrement(&g_hrN);
+}
+static void HitchReport(LONGLONG from, LONGLONG to, double ms)      // in the sampler thread
+{
+    static char line[3][1400]; int n = 0;
+    for (int kind = 0; kind < 3; kind++)
+    {
+        struct { DWORD k, m; int n; } b[200]; int bn = 0; n = 0;
+        for (DWORD i = g_hsN > 4096 ? g_hsN - 4096 : 0; i < g_hsN; i++)
+        {
+            HitchS& x = g_hs[i & 4095]; if (x.t < from || x.t > to) continue; n++;
+            DWORD k = kind == 0 ? x.key : kind == 1 ? x.lkey : x.okey, m = kind == 0 ? x.mod : kind == 1 ? x.lmod : x.omod; int j = 0;
+            while (j < bn && (b[j].k != k || b[j].m != m)) j++;
+            if (j == bn) { if (bn == 200) continue; b[bn].k = k; b[bn].m = m; b[bn++].n = 0; } b[j].n++;
+        }
+        int p = 0; line[kind][0] = 0;
+        for (int t = 0; t < 7 && t < bn; t++)
+        {
+            int best = 0; for (int j = 1; j < bn; j++) if (b[j].n > b[best].n) best = j;
+            if (!b[best].n || p > 1150) break;
+            p += _snprintf(line[kind] + p, 1399 - p, " %d ", b[best].n); int q = HitchName(line[kind] + p, 1399 - p, b[best].k, b[best].m); if (q < 0) break; p += q; b[best].n = 0;
+        }
+        line[kind][1399] = 0;
+    }
+    Log("hitch: frame %.1f ms, %d samples | commands:%s", ms, n, line[0]); Log("hitch:    leaf:%s", line[1]); Log("hitch:    game code:%s", line[2]);
+}
 
 static void PReport()
 {
@@ -405,6 +451,7 @@ static DWORD WINAPI PThread(LPVOID)
             if (c2) { *c2 = 0; if (HMODULE hm = GetModuleHandleA(mn)) { g_focusAddr = (DWORD)GetProcAddress(hm, c2 + 1); if (g_focusAddr) Log("profile: focus on %s at %08X", g_focusName, g_focusAddr); } }
         }
         PSample(th);
+        static LONG hrDone = 0; while (hrDone < g_hrN) { int i = hrDone++ & 15; HitchReport(g_hr[i].from, g_hr[i].to, g_hr[i].ms); }
         if (now - last >= (DWORD)g_profileSec * 1000) { last = now; PReport(); }
     }
 }

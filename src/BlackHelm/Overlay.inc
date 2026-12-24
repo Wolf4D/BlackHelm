@@ -557,6 +557,7 @@ static void TestSlow()
     do QueryPerformanceCounter(&t); while ((t.QuadPart - last.QuadPart) * 1000.0 / f.QuadPart < g_slowMs);
     last = t;
 }
+static int g_hitchMs = 0; static void HitchCheck(LONGLONG from, LONGLONG to, double ms);   // Profiler.inc
 static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const RECT* b, HWND w, const RGNDATA* rg)
 {
     if (g_shotSec && g_shotDone < 2)
@@ -566,7 +567,7 @@ static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const R
     g_ovFrames++; g_frameTotal++; if (g_frameTotal == 2) TexFirstFrame(); TexFramePublic();
     g_mainTid = GetCurrentThreadId();
     LARGE_INTEGER t0; QueryPerformanceCounter(&t0);
-    if (g_rLastPresent) { LONGLONG ft = t0.QuadPart - g_rLastPresent; g_rFrameT += ft; if (ft > g_rWorstT) g_rWorstT = ft; }
+    if (g_rLastPresent) { LONGLONG ft = t0.QuadPart - g_rLastPresent; g_rFrameT += ft; if (ft > g_rWorstT) g_rWorstT = ft; if (g_hitchMs > 0) HitchCheck(g_rLastPresent, t0.QuadPart, ft * 1000.0 / g_qpf.QuadPart); }
     g_rLastPresent = t0.QuadPart;
     bool capDone = false;
     if (g_capState == 2) { g_capState = 0; if (g_capTs) g_qDis->Issue(D3DISSUE_END); capDone = true; }

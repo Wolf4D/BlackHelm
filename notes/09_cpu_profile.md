@@ -492,7 +492,7 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 
 ### Skinning with SSE (2026-12-23)
 - `skinfast=1` (`Skin.inc`) replaces `DBProBasic3DDebug+0x2F3A4`. Both versions run on the same meshes, taking turns to be first: 1849-vertex meshes 89.3 -> 17.5 us, ~50-vertex ones 4.7 -> 1.5 us. Largest difference: position 0.000015 (coordinates up to 193), normals below 0.000001.
-- Not measured in a fight yet.
+- In the user's play with it (84 s, with fights): lowest 62 FPS, no second below 50 (before: 44 of 152, 7 of 85, 7 of 120).
 - `odesleep` is on by default since this date (the user's decision).
 
 ### Fight with everything on (2026-12-23, 163 s, no profiler)
@@ -510,4 +510,12 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 - Not the cause (checked): doors, shots, jumps, weapon change; number of draws; frame length; repeated logic (always 1 physics step and 5619 `SetVector4` per frame); core clock (at 4.4-4.7 GHz on a pinned core it was as slow).
 - In the slow seconds the game uses less processor time (0.7-0.9 cores instead of 1.0-1.2): the main thread waits. With the profiler on there were no slow seconds in 55 s, because it calls `timeBeginPeriod(1)`. So profiles never showed this.
 - Switched every 4.4 s in one run (4 pairs, 141 draws): 107 -> 137 FPS, outside `Sync` 6.0 -> 4.0 ms, no slow seconds. With 15 busy threads: 35 -> 57 FPS. Built in, two runs: 51-107 -> 128-138, under load 49 -> 57.
-- Which call waits was not found (`DBProSoundDebug` +0x1580 is seen in `ZwWaitForMultipleObjects`, rarely). Not measured in a fight yet.
+- Which call waits was not found (`DBProSoundDebug` +0x1580 is seen in `ZwWaitForMultipleObjects`, rarely). In the user's play with it (84 s, with fights): lowest 62 FPS, no second below 50 (before: 44 of 152, 7 of 85, 7 of 120).
+
+## Hitches in fights: shots and growing arrays (`hitfast`, `dimfast`, 2026-12-24)
+- User report: hitches, worst in fights. Recorder for long frames: `profile=1`, `hitch=N`. Reproduced by moving the player along the route of the recorded plays and shooting.
+- Shots, 44-75 ms in one frame: `IntersectObject` and `GetStaticRayCast` test every triangle of the objects near the line with `D3DXIntersectTri` (about 170 per part, millions per second). Two loops in `DBProBasic3DDebug`: +0x15DDD (parts of an object, most of the work) and +0x3B681 (one mesh).
+- `hitfast`: a mesh whose box the line misses is left out (box taken fresh from the vertices, made larger by a margin); in the others a quick test with a margin comes before the exact one. Everything near goes to the engine. Checked against the engine: 264734 parts, 250824 left out, 0 hits lost; 41 million triangles, 0 hits lost. The quick triangle test alone gave little (about 54 -> 45 ms).
+- Growing arrays, 10-15 ms in one frame: when something new appears, the script makes seven arrays of 17000 elements one longer, up to five times in a frame. `ReDimCore` copies each element through nine nested loops. `dimfast`: 0.142 -> 0.015 ms per array, 9.5 million elements compared, 0 different.
+- Both off / on, two runs each, same route: frames with shots 44-62 and 44-75 ms -> one of 30 / none; worst frame of the fight 62 and 75 -> 35 and 35 ms. Mean 70, 71 -> 72, 75 FPS.
+- Left: about one frame of 32-35 ms per run on entering a new place (main thread waits about 18 ms in `Sync`, `DBProBasic3DDebug` +0x2010, probably a vertex buffer lock), and rare ones of 31-35 ms where several small things meet. Not measured in a real play yet.

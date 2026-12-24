@@ -184,6 +184,9 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 | `testslow` | 0 | test only: 1 = frame limiter whose value a test script changes in memory (address in the log) |
 | `animkey` | 1 | the matrix key of an animated bone is found by bisection, not by walking all keys from the first (`Anim.inc`); 2 = also compare with the old walk and log differences |
 | `skinfast` | 1 | characters' meshes are deformed by their bones with SSE (`Skin.inc`); 2 = run the old and the new one, log the largest difference and both times |
+| `hitfast` | 1 | shots: meshes and triangles far from the line of the shot are left out before the engine's exact test (`Hit.inc`, notes/09); 2 = the engine tests all of them as well, wrong rejections are counted; off in build mode |
+| `dimfast` | 1 | growing one-dimensional script arrays without the engine's element-by-element copy (`Redim.inc`, notes/09); 2 = every second call by the engine, times compared, elements checked; off in build mode |
+| `hitch` | 0 | test only, with `profile=1`: logs what the main thread did in every frame longer than N ms (commands, functions) |
 | `shadershare` | 0 | equal shader bytecode → the shader object already made (507 of 592 repeats, only ~14 MB) |
 | `surfcache` | 1 | a non-DDS image the engine loads into a surface (`D3DXLoadSurfaceFromFileA`, weapon model JPGs per mip level) is decoded once: −0.4 s; `surfcheck=N` — byte comparison of the first N |
 | `modellog` | 0 | diagnostics: time of each `load object` and the textures inside |
