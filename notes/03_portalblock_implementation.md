@@ -63,7 +63,7 @@ src\BlackHelm\build.bat
 - Проверка до игры: `tools/occluder_sim.py` (модель на Python по F10-дампу) и `src/BlackHelm/test/occl_test.cpp`
   (тот же код DLL на том же дампе). Результаты совпадают. На cc_base: 11 из 12 дверей отсекают от 2 до 301
   портала в зависимости от точки камеры (e=73 — скрытая сущность на y=−19350).
-- Прежняя версия сохранена: `src/BlackHelm/BlackHelm_v1_radius.cpp.txt`, `out/BlackHelm_v1_radius.dll`.
+- Прежняя версия (по радиусу) есть в истории git: `git show 149257e:src/BlackHelm/BlackHelm_v1_radius.cpp.txt`.
 
 ## FPI
 ```
@@ -171,7 +171,7 @@ portalblock=0     ; снять блокировку
 - e=210: «SDoor» (door_c_emboss, part of the «Door Control Room (emboss)» overlay), floor 500, cell (1,36), next to the vault door (Door Vault (use)), with a red light above it.
 
 ### Editor portals vs engine portals, CloseContacts (2026-12-09)
-- New CLI command: `AltitudeEditor-cli --dump-viszones <map.fpm>` prints the editor's rooms (vis zones) and the openings between them (door / window / exterior). Comparison script: `tools/editor_vs_engine_portals.py <viszones.txt> <test dir>`. Results: `maptest/cc_viszones.txt`.
+- New CLI command: `AltitudeEditor-cli --dump-viszones <map.fpm>` prints the editor's rooms (vis zones) and the openings between them (door / window / exterior). Comparison script: `tools/editor_vs_engine_portals.py <viszones.txt> <test dir>`.
 - Editor: 24 zones, 31 openings, 14 of them doors. Engine (F8 dump on the author's level data): an exact 100×100 doorway portal at 9 openings, a wider coplanar portal at 4, nothing at 18.
 - Door openings with an exact portal: 6.
   - (9,28) e=74 — had portalblock;
@@ -186,7 +186,7 @@ portalblock=0     ; снять блокировку
 - FPS at the start with the author's level data + dgVoodoo: 40–43 (before: 23–28).
 
 ### All doors in CloseContacts and why some have no portal (2026-12-09)
-- 28 door entities on the map (`maptest/cc_dump.json`). With portalblock in `test\cc_base`: 17. Added `doorremote_lift.fpi`: Door1 at (1399, 650, −3850) is the door right at the start, and it has an exact doorway portal.
+- 28 door entities on the map (`AltitudeEditor-cli --dump-map`). With portalblock in `test\cc_base`: 17. Added `doorremote_lift.fpi`: Door1 at (1399, 650, −3850) is the door right at the start, and it has an exact doorway portal.
 - **Exact doorway portal: 7 doors** — 74, 210, 120 (DoorX), 26 (Control Door), 34 and 186 (airlocks), Door1 by the start.
 - A wider coplanar portal: Classroom (default_suspend, 300×200), door_g_u (x=600, 400 wide).
 - No portal: 16, 17, 55, 119, 315, 342, 352, the lift doors 19/20, door_a, the wooden breakable door, both Kasseyus doors at z=−2200, Corridor3 Door2, door_f at x=200, door_e_k at x=2100.
@@ -319,7 +319,7 @@ The log shows a `dedupe=` line every second (frames, walks cut, would cut, lost)
 | Corridor at airlock (1650, −3500) | 30–32 | 30–32 | ~1 | ~430 | ~107k |
 
 - Room 128: the profiler shows 21–24% of samples in ntdll+0x78690 (waiting for the GPU in Present), against 6% in the lift.
-- Capture (maptest/frame_room128.txt against maptest/frame_lift_start.txt):
+- Capture (F9 in room 128 against F9 in the lift at the start):
   - 70% of GPU time goes to the level-geometry shader (DrawPrimitive, opaque);
   - about 3.7–5.5 ns per pixel;
   - 4.0 million pixels per frame, about 2× the screen, because already drawn pixels are drawn over again (draws are grouped by texture, not front to back): 14.7 ms;

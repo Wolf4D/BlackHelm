@@ -8,11 +8,13 @@
 - `tools/` — скрипты:
   - `parse_virtual.py <_virtual.dat> <outdir>` — разбор упакованного блока программы DBPro (формат ниже).
   - `build_disasm.py <_virtual.dat> <parsed_dir> <outdir>` — применяет релокации и строит аннотированный дизассемблер.
-  - `dis_stub.py <exe> <out.txt>` — дизассемблер заглушки (stub) exe.
+  - `dis_stub.py <exe> <out.txt>` — дизассемблер заглушки (stub) exe. Файлов в git нет, создать заново:
+    `python tools\dis_stub.py "<FPS Creator>\FPSC-Game.exe" notes\stub_disasm.txt > notes\stub_imports.txt`.
+  - `dis_export.py <dll> <часть имени> [n]` — начало экспортируемой функции DLL; `dis_range.py <pe> <start> <end>` — диапазон адресов.
 - `extracted/Level1_overlay/` — всё, что упаковано в `C:\Slipgate Build\Data\Level1\Level.exe` (`_virtual.dat`, DLL плагинов, .fx).
 - `extracted/Level1_parsed/`, `extracted/Editor_parsed/` — разобранные таблицы (`table6.txt` — функции плагинов, `table7.txt` — строковые литералы, `code.bin` — машинный код).
 - `disasm/engine_disasm.txt` — аннотированный дизассемблер движка из Level.exe (v3.4).
-- `notes/` — дизассемблер заглушки, таблица импортов.
+- `notes/` — заметки по темам; `stub_disasm.txt`, `stub_imports.txt` (дизассемблер заглушки и таблица импортов) создаются `dis_stub.py`.
 
 Требования: Python 3 с пакетами `pefile`, `capstone`, `numpy`.
 

@@ -72,8 +72,7 @@ ZIP с ZipCrypto, пароль `mypassword`. Внутри:
 Слой 5, четыре комнаты 3×3 `sciencepack\labroom.fps` в ряд по x 2–13, y 10–12, между ними двойные стены и двери:
 обычная `Door Armoury (auto)` (x4), `BlackHelm\Door Armoury PM2 (auto)` (x7), `PM3` (x10), все повернуты вправо.
 Player Start в (2,11), белый свет в каждой комнате, FPG `Slipgate_D1.fpg`.
-Над всеми 36 клетками — плиты потолка на слое 6 (пересобрано 2026-12-08: первая версия была без потолка;
-старая копия — `maptest\doortest_noceiling.fpm`). Standalone-сборка: `builds\DoorTest` (см. 06).
+Над всеми 36 клетками — плиты потолка на слое 6 (пересобрано 2026-12-08: первая версия была без потолка). Standalone-сборка: `builds\DoorTest` (см. 06).
 AltitudeEditor видит 4 зоны и порталы Z1→Z2→Z3→Z4 через двери, `--check-leaks`: 0 проблем.
 Дальше — по `04_test_level.md`: открыть в редакторе, Build Game, `prepare_test_build.py`, F10/F9.
 

@@ -1,3 +1,6 @@
+"""Disassemble the DBPro stub (the small x86 part at the start of a game exe).
+Usage: python tools/dis_stub.py <FPSC-Game.exe> notes/stub_disasm.txt > notes/stub_imports.txt
+The code goes to the given file, the sections and the imports to stdout. The same in every BIMA exe; not in git."""
 import pefile, capstone, sys
 pe=pefile.PE(sys.argv[1])
 base=pe.OPTIONAL_HEADER.ImageBase

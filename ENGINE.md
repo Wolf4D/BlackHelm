@@ -1,6 +1,6 @@
-<img src="assets/icon.png" alt="BlackHelm" width="96" align="right">
-
 # The BIMA engine (FPS Creator / Black Ice Mod Advanced): what we know
+
+<img src="assets/icon.png" alt="BlackHelm" width="96" align="right">
 
 A summary of everything found while working on Slipgate (December 2026). Details, measurements and evidence are in `notes/01…09`.
 This file covers how the engine is built, its pitfalls, and what `BlackHelm.dll` does.

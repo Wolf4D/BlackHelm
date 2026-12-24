@@ -7,8 +7,11 @@
 /extracted/
 /disasm/
 /disasm_v35/
-/maptest/dumps/
-/maptest/route/
+/notes/stub_disasm.txt
+/notes/stub_imports.txt
+# scratch of the map tools: only the recipe of the door test level is kept
+/maptest/*
+!/maptest/doortest.json
 /src/BlackHelm/out/
 __pycache__/
 *.pyc

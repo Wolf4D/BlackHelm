@@ -1,6 +1,6 @@
-<img src="assets/icon.png" alt="BlackHelm" width="160" align="right">
-
 # BlackHelm
+
+<img src="assets/icon.png" alt="BlackHelm" width="160" align="right">
 
 An extender for the **BIMA** engine (Black Ice Mod Advanced, the FPS Creator branch built on Dark Basic Pro), made for the
 game Slipgate. There is no engine source: everything is done from a disassembly of the exe and through hooks in its DLLs.
@@ -285,5 +285,6 @@ A game built in the editor can be brought to the same state by hand: patch its e
 (`python tools\patch_leveladv.py in.exe out.exe`, the same for the others) and put `BlackHelm.dll` next to it.
 
 The engine disassembly (`disasm/`, `disasm_v35/`) and the unpacked engine files (`extracted/`) are not in the
-repository; `tools/parse_virtual.py` and `tools/build_disasm.py` rebuild them from your own copy of the exe
+repository; `tools/parse_virtual.py` and `tools/build_disasm.py` rebuild them from your own copy of the exe,
+`tools/dis_stub.py` does the same for the stub
 (see `notes/00_exe_format.md`).
