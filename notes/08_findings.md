@@ -159,5 +159,10 @@ ubilnik.fpe` with `switch3_once.fpi`. Neither file existed in the test copy, so 
 - 0x684303: the start condition is "speed > about -0.1" and no floor is asked for. Walking makes the speed -1..-3, so short presses were lost; at the top of a jump the speed passes 0, so a jump can start in the air. Now: within 4 units of the height of the last floor contact, at most 0.5 s ago.
 - Test (60 ms presses while walking in the hall): engine alone 16 presses, 6 without a jump, 4 cut at once; with the fix 44 of 44 good.
 - Not a fault: at the start spot no jump works until the player has walked away (var_255d = 128 there, set by the level or the engine).
-- Still open: the user was seen 123 units above the floor at (1636 -3478), a jump gives 86. In the tests heights of 114-146 came from the stairs near z=-3100, with the engine alone too. A jump started in the air was not caught in a test. `plrstuck=1` logs such rises.
+- The rise to 123 units at (1636 -3478): see the next section.
 - The throw test ends with the player pushed under the floor by a heavy object put inside him; it did so before `jumpfix` got its last two parts as well.
+
+## Jumps: frame rate, standing still, the ledge over the airlock (2026-12-24)
+- User report: jumps depend on the frame rate. Same jump from flat floor (1650 -3400) with a frame limiter (`testslow=1`): 84-93 units and 1.4 s in the air at 35 FPS and more; slower than 30 FPS the physics clamps its step to 1/30 s, so the jump keeps its height but goes in slow motion (1.6 s at 25 FPS). The engine alone does the same.
+- What the user met was a fault of the version of 12-23: a player standing still has no contacts, so after 0.5 s he did not count as standing and could not jump at all (0 of 18). Fixed: also standing when the height has not changed by 0.3 for 0.45 s of physics time (18 of 18). The tests of 12-23 only jumped while walking.
+- The wall over the airlock door has a narrow ledge (touch at y 686, z -3490). Pressed against its edge in a jump, the physics turns forward speed into speed up (14 -> 33 -> 52), and the version of 12-23 also took the edge (normal.y 0.66-0.71) for a floor and allowed a second jump: 146 units. Now a floor needs normal.y > 0.8, and in the air the physics may not add more speed up than a plain jump has at that height. Highest at the ledge since: 105.

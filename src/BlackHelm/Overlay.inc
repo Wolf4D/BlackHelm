@@ -549,6 +549,14 @@ static void ShotSave(IDirect3DDevice9* dev, int k)
     if (sys) sys->Release(); bb->Release();
 }
 
+// testslow=1 (test only): no frame is shorter than g_slowMs; the test script finds the address in the log and changes the value while the game runs
+static int g_testSlow = 0; static volatile float g_slowMs = 0;
+static void TestSlow()
+{
+    static LARGE_INTEGER last, f; LARGE_INTEGER t; if (!f.QuadPart) { QueryPerformanceFrequency(&f); Log("test: frame time at %p", (void*)&g_slowMs); }
+    do QueryPerformanceCounter(&t); while ((t.QuadPart - last.QuadPart) * 1000.0 / f.QuadPart < g_slowMs);
+    last = t;
+}
 static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const RECT* b, HWND w, const RGNDATA* rg)
 {
     if (g_shotSec && g_shotDone < 2)
@@ -564,6 +572,7 @@ static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const R
     if (g_capState == 2) { g_capState = 0; if (g_capTs) g_qDis->Issue(D3DISSUE_END); capDone = true; }
     if (g_overlay) { __try { OvDraw(dev); } __except (EXCEPTION_EXECUTE_HANDLER) { g_overlay = false; Log("overlay: exception, overlay off"); } }
     LARGE_INTEGER t1; QueryPerformanceCounter(&t1);
+    if (g_testSlow) TestSlow();
     HRESULT hr = g_origPresent(dev, a, b, w, rg);
     LARGE_INTEGER t2; QueryPerformanceCounter(&t2);
     g_rPresentT += t2.QuadPart - t1.QuadPart;

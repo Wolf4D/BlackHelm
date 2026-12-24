@@ -48,7 +48,11 @@ static void __cdecl SetGravHook(int id, int on)
 // Third fault: a jump may start when "speed > -0.1", floor or no floor. Walking makes the speed -1..-3 now and then, so short presses were lost,
 // and at the top of a jump the speed passes 0, so a second jump could start in the air. The condition reads g_jumpGo instead: 0 while the
 // player is within 4 units of the height at which he last touched a floor, at most half a second ago (while walking he floats 1-2 units above
-// the floor for longer than 80 ms at a time), else -1000.
+// the floor for longer than 80 ms at a time), else -1000. A player at rest has no contacts at all (the script holds him above the floor): he
+// counts as standing when his height has not changed by 0.3 for 0.45 s of physics time (3 x real time); the top of a jump lasts 0.35.
+// Only a nearly level contact (normal.y > 0.8) is a floor: the edge of a ledge is not. Such an edge also throws the player up: pressed against it in
+// a jump, the physics turns his forward speed into speed up. In the air the physics may not leave him more speed up than a plain jump (84 at the
+// floor, 0 at 92 units) has at that height; a speed set by the script itself (ladders) stays.
 // The game's code has no fixed address, so the two places are looked for once, in the first physics step.
 static int g_jumpFix = 1;
 static bool JfMatch(const BYTE* p)      // -1 = any byte (addresses)
@@ -159,7 +163,15 @@ static void* __cdecl OdeContactHook(void* world, void* group, BYTE* c)   // dCon
         BYTE* me = *(BYTE**)(a + 8), *other = g1 == me ? g2 : g2 == me ? g1 : 0; if (!other) break;
         if (g_plrStuck) PsContact(c, other);
         BYTE* mine = *(BYTE**)(a + 4);           // contact point +0x2C, normal +0x3C
-        if (mine && fabsf(*(float*)(c + 0x40)) > 0.5f && *(float*)(c + 0x30) < *(float*)(mine + 0x9C)) { g_floorAt = GetTickCount(); g_floorY = *(float*)(mine + 0x9C); }
+        if (mine && fabsf(*(float*)(c + 0x40)) > 0.8f && *(float*)(c + 0x30) < *(float*)(mine + 0x9C)) {
+            float y = *(float*)(mine + 0x9C);
+            if (g_plrStuck && fabsf(y - g_floorY) > 8)
+            {
+                int id = -1, ty = -1; for (BYTE* q = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C); q < e; q += 220) if (*(BYTE**)(q + 8) == other) { id = *(int*)(q + 0x10); ty = *(int*)(q + 0x68); }
+                float* f = (float*)c; Log("player: new floor at %.0f (was %.0f): id %d type %d, touch %.0f %.0f %.0f normal %.2f %.2f %.2f depth %.2f, speed up %.0f", y, g_floorY, id, ty, f[11], f[12], f[13], f[15], f[16], f[17], f[19], *(float*)(mine + 0xEC));
+            }
+            g_floorAt = GetTickCount(); g_floorY = y;
+        }
         if (g_plrPush > 0 && *(float*)(c + 0x4C) > 5 && ((OdeGeomBodyFn)((BYTE*)g_ppMod + 0xEFC5))(other)) *(float*)(c + 0x4C) = 5;
         break;
     }
@@ -171,6 +183,10 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
     if (g_jumpGoOn)
     {
         BYTE* q = *(BYTE**)((BYTE*)g_ppMod + 0x7C42C), *z = *(BYTE**)((BYTE*)g_ppMod + 0x7C430), *b = 0; for (; q < z; q += 220) if (*(int*)(q + 0x10) == 0xFFFE) { b = *(BYTE**)(q + 4); break; }
+        static float restY = 0, rest = 0; float y = b ? *(float*)(b + 0x9C) : 0;
+        if (!b || !(fabsf(y - restY) < 0.3f)) { restY = y; rest = 0; } else rest += dt;
+        if (b && rest >= 0.45f) { if (g_plrStuck && fabsf(y - g_floorY) > 8) Log("player: at rest at %.0f (last floor %.0f), step %.4f", y, g_floorY, dt); g_floorAt = GetTickCount(); g_floorY = y; }
+        static bool said = false; if (g_testSlow && !said) { said = true; Log("test: physics step %.4f", dt); }
         g_jumpGo = b && GetTickCount() - g_floorAt <= 500 && fabsf(*(float*)(b + 0x9C) - g_floorY) < 4 ? 0.0f : -1000.0f;
     }
     if (g_plrPush <= 0) { ((OdeStepFn)g_ppTramp)(world, dt); return; }
@@ -187,6 +203,11 @@ static void __cdecl OdeStepHook(BYTE* world, float dt)
         if (d > side) { float k = side / d; p[0] = o[0] + dx * k; p[2] = o[2] + dz * k; v[0] *= k; v[2] *= k; cut = true; }
         if (dy > up) { v[1] *= up / dy; p[1] = o[1] + up; cut = true; }
         if (dy < -down) { v[1] *= -down / dy; p[1] = o[1] - down; cut = true; }
+    }
+    if (g_jumpGoOn && GetTickCount() - g_floorAt > 60)
+    {
+        float h = (p[1] - g_floorY) / 92, most = h < 0 ? 84.0f : h < 1 ? 84 * sqrtf(1 - h) : 0; if (want[1] > most) most = want[1];
+        if (v[1] > most) v[1] = most;
     }
     if (g_plrStuck) PsStep(body, want);
     static DWORD tick = 0; DWORD now = GetTickCount();
