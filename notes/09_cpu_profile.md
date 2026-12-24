@@ -502,3 +502,5 @@ Heavy view (`benchcam=1532,659,-3219,290`, 414 draws; 48 effect files loaded, 61
 ## Background programs cost a third of the frame rate (2026-12-24)
 - Standing in the start hall of `cc_lm2`: about 71 FPS with the ChatGPT/Codex app busy (1.8 cores) and Unity open (1 core), about 105 after ChatGPT was closed (Unity still at 0.95 of a core). The DLLs of 12-23 and 12-24 give the same in both cases. During a Codex build it was 43.
 - So check the load of other programs before comparing frame rates between sessions.
+- A higher priority class does not help (tested in one run, start hall, normal / above / high): no load 107 / 99 / 108 FPS, 3 threads copying memory 26 / 24 / 26, 15 busy threads 42 / 39 / 42, 30 busy threads 42 / 41 / 43. So it was not built in.
+- What costs the frames is memory: one thread copying large arrays on the other half of the processor takes the game from about 100 to 33 FPS, on the same half to 22. Seven threads that only count, on the other half: 85 in one run, 50 in another; the clock of the game's cores fell from about 3.4 to 2.7 GHz.
