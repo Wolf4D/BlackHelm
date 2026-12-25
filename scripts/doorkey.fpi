@@ -7,8 +7,8 @@ desc          = Key Door (Open 'With Key' and Close)
 ;Triggers
 
 :state=10:portalblock=1
-:state=0:hudreset,hudx=50,hudy=90,hudimagefine=gamecore\text\lockeddoor.tga,hudname=keydoorprompt,hudhide=1,hudmake=display,state=10
-:state=10,plrdistwithin=60:hudshow=keydoorprompt,hudfadeout=keydoorprompt
+:state=0:hudreset,hudx=50,hudy=60,hudimagefine=gamecore\text\lockeddoor.tga,hudname=keydoorprompt,hudhide=1,hudmake=display,state=10
+:state=10,plrdistwithin=60,plrhaskey=0:hudshow=keydoorprompt,hudfadeout=keydoorprompt
 
 :state=10,plrdistwithin=60,plrhaskey=1,plrusingaction=1:state=1,setframe=0,sound=$0,portalblock=0
 :state=1:incframe=0

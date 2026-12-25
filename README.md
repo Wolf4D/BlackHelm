@@ -265,8 +265,10 @@ python tools\patch_portalblock.py "<FPS Creator>\FPSC-Game.exe" build\FPSC-Game_
 ```
 Put the patched exe in place of the install's `FPSC-Game.exe` (keep the original) and `BlackHelm.dll` in the install
 root next to it. Door scripts that use `portalblock` need the patched engine; the stock one does not know the word.
-`scripts/` holds the four stock door scripts (`autodoor`, `dooruse`, `doorkey`, `doorremote`) with `portalblock` added and nothing else
-changed: copy them to `Files\scriptbank`, or add the same three places to your own door scripts.
+`scripts/` holds the four stock door scripts (`autodoor`, `dooruse`, `doorkey`, `doorremote`) with `portalblock` added: copy them to
+`Files\scriptbank`, or add the same three places to your own door scripts. Small changes besides: `autodoor` opens from 100 units instead
+of 75, does not hold the player while it opens and closes from 125; the prompts are higher on the screen (`hudy=60`); `dooruse` waits until the use key is let go,
+so that holding it does not open and close the door in turn; `doorkey` shows its prompt only to a player without the key.
 
 ### 3. The game
 ```
