@@ -97,7 +97,7 @@ static void SkCheck(void* o, void* f, SkMesh* m)
 static void __cdecl SkinHook(void* o, void* f, SkMesh* m)
 {
     if (g_skinFast == 2) { SkCheck(o, f, m); return; }
-    if (!SkRun(m)) ((SkFn)g_skTramp)(o, f, m);
+    if (!g_optOn || !SkRun(m)) ((SkFn)g_skTramp)(o, f, m);
 }
 static void SkinInstall(BYTE* base)
 {

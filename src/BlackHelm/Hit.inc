@@ -25,7 +25,7 @@ static __forceinline bool HfMiss(const float* p0, const float* p1, const float* 
 }
 static BOOL WINAPI HfTri(const float* p0, const float* p1, const float* p2, const float* org, const float* dir, float* u, float* v, float* dist)
 {
-    if (HfMiss(p0, p1, p2, org, dir)) return FALSE;
+    if (g_optOn && HfMiss(p0, p1, p2, org, dir)) return FALSE;
     return g_triOrig(p0, p1, p2, org, dir, u, v, dist);
 }
 static bool g_hfBoxMiss = false; static DWORD g_hfPartWrong = 0;
@@ -90,7 +90,7 @@ static BOOL __fastcall HfMeshHook(void* self, void* edx, HfMesh* m, float x1, fl
         }
         return r;
     }
-    if (HfMeshMiss(m, from, dir))
+    if (g_optOn && HfMeshMiss(m, from, dir))
     {
         memcpy((BYTE*)self + 0x1C, from, 12); float to[3] = { x2, y2, z2 }; memcpy((BYTE*)self + 0x28, to, 12);      // the original stores the line here
         return FALSE;
@@ -102,6 +102,7 @@ static BOOL __fastcall HfMeshHook(void* self, void* edx, HfMesh* m, float x1, fl
 static BYTE* g_hfPart = 0; static BYTE g_hfPartHead[5]; static DWORD g_hfPartRet = 0;
 static BYTE* __cdecl HfPart(const HfMesh* m, const float* from, const float* dir)
 {
+    if (!g_optOn) return m->v;
     bool miss = HfMeshMiss(m, from, dir);
     if (g_hitFast == 2)
     {

@@ -24,9 +24,9 @@ template <int I> static char __fastcall DrawObjWrap(void* self, void* edx, BYTE*
     if (!obj) return ((DrawObjFn)g_drawObjOrig)(self, edx, obj);
     bool hidden = obj[0x488] == 0;
     if (g_capState == 2 && !hidden) { void* prev = g_capObj; g_capObj = obj; char r = DrawObjCall(self, edx, obj); g_capObj = prev; return r; }
-    if (!g_diag) { if (hidden && g_skipHidden) return 1; return hidden ? ((DrawObjFn)g_drawObjOrig)(self, edx, obj) : DrawObjCall(self, edx, obj); }
+    if (!g_diag) { if (hidden && g_skipHidden && g_optOn) return 1; return hidden ? ((DrawObjFn)g_drawObjOrig)(self, edx, obj) : DrawObjCall(self, edx, obj); }
     g_doCalls[I]++;
-    if (hidden) { g_doHidden[I]++; if (g_skipHidden) return 1; }
+    if (hidden) { g_doHidden[I]++; if (g_skipHidden && g_optOn) return 1; }
     if (!hidden) DrawnMark(obj);
     LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
     g_drawCtx++;
@@ -95,7 +95,7 @@ static bool AnimAlreadyDone(BYTE* obj)
 }
 static void __cdecl AnimWrap(BYTE* obj)
 {
-    if (g_animOnce && obj && AnimAlreadyDone(obj)) { g_aoSkips++; return; }
+    if (g_animOnce && g_optOn && obj && AnimAlreadyDone(obj)) { g_aoSkips++; return; }
     if (!g_diag) { ((void (__cdecl*)(BYTE*))g_animOrig)(obj); return; }
     bool off = obj && g_frameTotal - DrawnFrame(obj) > 2;
     bool playing = obj && ((*(DWORD*)(obj + 0x14) && *(float*)(obj + 0x4EC) != 0.0f) || obj[0x4D6]);
@@ -278,9 +278,9 @@ static void __cdecl SecvFast(int eff, const char* name, int vec)
 }
 static void __cdecl SecvHook(int eff, const char* name, int vec)
 {
-    if (!g_diag) { SecvFast(eff, name, vec); return; }
+    if (!g_diag) { if (g_optOn) SecvFast(eff, name, vec); else ((SecvFn)g_secvTramp)(eff, name, vec); return; }
     LARGE_INTEGER a, b; QueryPerformanceCounter(&a);
-    if (g_effCache) SecvFast(eff, name, vec); else ((SecvFn)g_secvTramp)(eff, name, vec);
+    if (g_effCache && g_optOn) SecvFast(eff, name, vec); else ((SecvFn)g_secvTramp)(eff, name, vec);
     QueryPerformanceCounter(&b);
     g_secvN++; g_secvT += b.QuadPart - a.QuadPart;
     if (name)
@@ -454,7 +454,7 @@ static bool __cdecl UniShouldSkip()
             D3DSURFACE_DESC a, b; rt->GetDesc(&a); bb->GetDesc(&b);
             if (a.Width == b.Width && a.Height == b.Height) g_uniSceneFrame = g_frameTotal;
         }
-        else if (g_skipPostUni && g_uniSceneFrame == g_frameTotal && g_getRenderCam && g_getRenderCam() == g_skipUniCam) skip = true;
+        else if (g_skipPostUni && g_optOn && g_uniSceneFrame == g_frameTotal && g_getRenderCam && g_getRenderCam() == g_skipUniCam) skip = true;
     }
     if (rt) rt->Release(); if (bb) bb->Release();
     if (skip) g_uniSkips++;

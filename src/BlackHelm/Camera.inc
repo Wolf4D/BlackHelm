@@ -54,7 +54,7 @@ static void CfTurn(BYTE* c, const D3DMATRIX& view, float roll, float nod)
 static void CfBefore()                    // right before Sync
 {
     static LARGE_INTEGER last; static float at[3], v[3], roll = 0, amp = 0, way = 0, dip = 0, dipV = 0, fall = 0, top = 0; static bool have = false; static float on = 0;
-    g_cmN = 0; CfSettings(false); if (!g_camFx && on < 0.01f) { have = false; on = 0; return; }
+    g_cmN = 0; CfSettings(false); if ((!g_camFx || !g_optOn) && on < 0.01f) { have = false; on = 0; return; }
     LARGE_INTEGER t, f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f); float dt = (float)((double)(t.QuadPart - last.QuadPart) / f.QuadPart); last = t;
     BYTE* body = CfPlayer(); BYTE* cam = g_cfData(0);
     if (!body || !cam || cam[0x11C]) { have = false; return; }
@@ -68,7 +68,7 @@ static void CfBefore()                    // right before Sync
     float k = 1 - expf(-dt / 0.05f); for (int i = 0; i < 3; i++) v[i] += (raw[i] - v[i]) * k;
     float yaw = *(float*)(cam + 0x164) * 0.0174532925f, speed = sqrtf(v[0] * v[0] + v[2] * v[2]), side = v[0] * cosf(yaw) - v[2] * sinf(yaw);
     if (speed > top) top = speed;
-    on += ((g_camFx ? 1.0f : 0.0f) - on) * (1 - expf(-dt / 0.1f));                // switched on and off smoothly
+    on += ((g_camFx && g_optOn ? 1.0f : 0.0f) - on) * (1 - expf(-dt / 0.1f));                // switched on and off smoothly
     // roll: by the speed to the side, with a short delay
     float want = side / g_cfSpeed; want = (want > 1 ? 1 : want < -1 ? -1 : want) * g_cfRoll;
     roll += (want - roll) * (1 - expf(-dt / 0.07f));

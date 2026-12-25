@@ -22,6 +22,7 @@ static DWORD RdRun(DWORD old, DWORD type, DWORD n, DWORD* copied)
 }
 static DWORD __cdecl RdHook(DWORD old, DWORD type, DWORD n, DWORD d1, DWORD d2, DWORD d3, DWORD d4, DWORD d5, DWORD d6, DWORD d7, DWORD d8)
 {
+    if (!g_optOn) return g_rdOrig(old, type, n, d1, d2, d3, d4, d5, d6, d7, d8);
     const RdHead* o = (const RdHead*)(old - sizeof(RdHead));
     bool plain = !(d1 | d2 | d3 | d4 | d5 | d6 | d7 | d8) && o->itemSize && o->itemSize <= 0xFA000 && o->itemSize == type >> 12 && o->itemType == (type & 0xFFF);
     if (plain) for (int i = 1; i < 9; i++) if (o->dim[i] && o->dim[i] != o->dim[0]) plain = false;                                 // the old one has more dimensions

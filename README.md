@@ -121,6 +121,11 @@ Ryzen 9 8940HX with an RTX 5070; the method and all numbers are in `notes/09_cpu
 Other programs matter as much as any of this: a busy background program can cost a third of the frame rate or more, mostly
 through memory traffic, and a higher priority for the game does not help.
 
+**To see the difference**, set `debugkey=1` in `BlackHelm.ini` and press F3 in the game: all speed-ups that act while the game runs go off, the
+overlay shows `OPT OFF`, and a second press brings them back. In the test level that is about 130 FPS against 60 in the same place. Loading and
+memory savings stay as they are until a restart, and bug fixes are not touched.
+The Half-Life options (`camfx`, `plrinertia`, `plrgravity`, `plrjump`) go off and on with the same key.
+
 ### Player movement
 
 The items without the word "option" are bugs of the engine itself, present without the DLL as well.
@@ -260,6 +265,8 @@ python tools\patch_portalblock.py "<FPS Creator>\FPSC-Game.exe" build\FPSC-Game_
 ```
 Put the patched exe in place of the install's `FPSC-Game.exe` (keep the original) and `BlackHelm.dll` in the install
 root next to it. Door scripts that use `portalblock` need the patched engine; the stock one does not know the word.
+`scripts/` holds the four stock door scripts (`autodoor`, `dooruse`, `doorkey`, `doorremote`) with `portalblock` added and nothing else
+changed: copy them to `Files\scriptbank`, or add the same three places to your own door scripts.
 
 ### 3. The game
 ```

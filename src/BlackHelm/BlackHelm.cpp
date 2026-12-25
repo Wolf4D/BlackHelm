@@ -67,6 +67,7 @@ static BoxTestFn g_origBoxTest = 0;
 static DWORD g_addrDepthPos = 0, g_addrSkip = 0, g_addrAccept0 = 0;
 static bool g_hooked = false;
 static bool g_enabled = true;
+static volatile int g_optOn = 1;   // 0 = the speed-ups are switched off for the moment (Switch.inc)
 static bool g_log = false;
 static bool g_debugKey = false;
 static int g_toggleKey = VK_F7, g_dumpKey = VK_F8;
@@ -266,7 +267,7 @@ static float g_siteEye[4][3];
 // true if the portal (centre c, half-size h) is covered by a blocker; eye may be NULL
 static bool IsBlocked(const float* eye, float cx, float cy, float cz, float hx, float hy, float hz)
 {
-    if (!g_enabled) return false;
+    if (!g_enabled || !g_optOn) return false;
     float c[3] = { cx, cy, cz }, h[3] = { fabsf(hx), fabsf(hy), fabsf(hz) };
     if (g_zones && eye && ZoneBlocked(eye, c, h)) { g_statZone++; g_ovZone++; return true; }
     if (g_blkCount == 0) return false;
@@ -516,6 +517,7 @@ static bool IsCallTo(BYTE* at, BYTE* target)
 #include "Cast.inc"
 #include "Redim.inc"
 static int g_cores = 1, g_fastVec = 1, g_fineTimer = 1;
+#include "Switch.inc"
 
 static void InstallHooks()
 {
@@ -697,6 +699,7 @@ BOOL APIENTRY DllMain(HMODULE h, DWORD reason, LPVOID reserved)
         g_autoDump = GetPrivateProfileIntA("BlackHelm", "autodump", 0, ini);
         g_dedupeIni = g_dedupe = GetPrivateProfileIntA("BlackHelm", "dedupe", 0, ini);
         g_dedupeKey = GetPrivateProfileIntA("BlackHelm", "dedupekey", VK_F6, ini);
+        g_optKey = GetPrivateProfileIntA("BlackHelm", "optkey", VK_F3, ini); g_optAuto = GetPrivateProfileIntA("BlackHelm", "optauto", 0, ini);
         g_overlay = GetPrivateProfileIntA("BlackHelm", "overlay", g_debugKey ? 1 : 0, ini) != 0;
         g_ovScale = GetPrivateProfileIntA("BlackHelm", "overlayscale", 3, ini);
         g_autoCap = GetPrivateProfileIntA("BlackHelm", "autocapture", 0, ini);

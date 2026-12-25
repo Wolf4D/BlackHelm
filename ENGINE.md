@@ -202,6 +202,7 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 |---|---|---|
 | `log` | 1 | log `BlackHelm.log`, exceptions with a stack |
 | `debugkey`, `togglekey`, `dumpkey`, `dedupekey`, `capturekey` | 0, F7, F8, F6, F9 | debug keys |
+| `optkey`, `optauto` | F3, 0 | with `debugkey=1`: the key switches all speed-ups that act while the game runs off and on at once, and `plrinertia`, `plrgravity`, `plrjump`, `camfx` with them (`Switch.inc`); the overlay shows `OPT OFF`, the log the average FPS of each stretch. Loading and memory savings and bug fixes are not touched. `optauto=N` switches by itself every N seconds (works without `debugkey`) |
 | `overlay`, `overlayscale` | =debugkey, 3 | FPS and counters over the frame (`Present` hook) |
 | `zones` | 1 | portal culling by rooms from `map.fpmb` and closed doors |
 | `glassdoors` | 1 | a door whose texture has transparent texels (glass) does not block portals; checked once at level start |
@@ -282,6 +283,8 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
   because it had never been switched off.
 - A fix that repeats an engine call also repeats its cost: measure it where the call is slowest, not only where the fault was.
 - Test jumps both while walking and from a standstill, and at different frame rates (`testslow`).
+- `optauto=6` (or F3 with `debugkey=1`) compares the speed-ups with the engine's own code in one run and one place. CloseContacts, start hall and
+  (1650, −3300): 127–134 FPS with them, 53–62 without. What was done at load time stays, so this is not the FPS of the engine without the DLL.
 - Compare images with shots of the same frame (`shot=N`, `shotname`) and pairs of identical runs — two ordinary
   runs differ by up to 1–5% of pixels (the weapon sways, pickups rotate).
 - `C:\Slipgate Build` is the reference, read only.
@@ -292,7 +295,8 @@ hooks functions in the plugin DLLs (code patches with byte checks and import tab
 - `src/BlackHelm/` — the DLL: `BlackHelm.cpp` (core, portal hook, ini), `Zones.inc`, `Dedupe.inc`, `Overlay.inc`,
   `Profiler.inc`, `Render.inc`, `Diag.inc`, `StateFilter.inc`, `D3dxLow.inc`, `TexLoad.inc`, `LoadIo.inc`, `LevelZip.inc`, `ModelLog.inc`, `BuildMips.inc`,
   `FileStats.inc`, `GlassDoor.inc`, `FxReuse.inc`, `LevelAdv.inc`, `PlrState.inc`, `TexDefault.inc`, `Anim.inc` (`animkey`), `Skin.inc` (`skinfast`),
-  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Move.inc` (`plrinertia`, `plrgravity`, `plrjump`), `Seam.inc` (`seamfix`), `Hit.inc` (`hitfast`), `Cast.inc` (`castfast`), `Redim.inc` (`dimfast`); `test/` — offline occluder test.
+  `Script.inc` (`fastvec`, `odesleep`, `plrpush`, `jumpfix`, `plrstuck`), `Cores.inc` (`cores`), `Camera.inc` (`camfx`), `Move.inc` (`plrinertia`, `plrgravity`, `plrjump`), `Seam.inc` (`seamfix`), `Hit.inc` (`hitfast`), `Cast.inc` (`castfast`), `Redim.inc` (`dimfast`), `Switch.inc` (`optkey`); `test/` — offline occluder test.
 - `tools/` — exe parsing and rebuilding, engine patches (`patch_*.py`), building without the editor, test copy preparation, portal and room analysis.
+- `scripts/` — the stock door scripts with `portalblock`.
 - `notes/` — write-ups by topic, in Russian (00 exe format, 01 portals, 02 level transitions, 03 portalblock and zones, 04 test level, 05 maps,
   06 build, 07 GPU, 08 findings, 09 CPU profile and loading).

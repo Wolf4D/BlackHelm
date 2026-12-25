@@ -473,7 +473,7 @@ static void OvDraw(IDirect3DDevice9* dev)
         g_ovFrames = g_ovTests = g_ovZone = g_ovLost = 0; g_ovTick = now;
     }
     char l1[32], l2[64];
-    _snprintf(l1, sizeof(l1), "FPS %d", g_ovFps);
+    _snprintf(l1, sizeof(l1), "FPS %d%s", g_ovFps, g_optOn ? "" : " OPT OFF");
     _snprintf(l2, sizeof(l2), "PT %d ZN %d PB %s DD %d%s", g_ovTestsS, g_ovZoneS, g_enabled ? "ON" : "OFF", g_dedupe,
         g_dedupe == 2 ? "" : "");
     char l3[96];
@@ -558,6 +558,7 @@ static void TestSlow()
     last = t;
 }
 static int g_hitchMs = 0; static void HitchCheck(LONGLONG from, LONGLONG to, double ms);   // Profiler.inc
+static void OptPoll();
 static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const RECT* b, HWND w, const RGNDATA* rg)
 {
     if (g_shotSec && g_shotDone < 2)
@@ -575,6 +576,7 @@ static HRESULT __stdcall OvPresent(IDirect3DDevice9* dev, const RECT* a, const R
     LARGE_INTEGER t1; QueryPerformanceCounter(&t1);
     if (g_testSlow) TestSlow();
     HRESULT hr = g_origPresent(dev, a, b, w, rg);
+    OptPoll();
     LARGE_INTEGER t2; QueryPerformanceCounter(&t2);
     g_rPresentT += t2.QuadPart - t1.QuadPart;
     if (capDone) { __try { CapWrite(); } __except (EXCEPTION_EXECUTE_HANDLER) { Log("capture: exception while writing"); } }

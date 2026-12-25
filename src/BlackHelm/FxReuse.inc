@@ -132,7 +132,7 @@ static int UsCmp(const void* a, const void* b)
 typedef char(__fastcall* WalkFn)(void*, void*, DWORD, DWORD, DWORD);
 static char __fastcall UsWalk(void* self, void* edx, DWORD a, DWORD b, DWORD c)
 {
-    if (!g_usLive) return ((WalkFn)(g_usBase + RVA_WALK))(self, edx, a, b, c);
+    if (!g_usLive || !g_optOn) return ((WalkFn)(g_usBase + RVA_WALK))(self, edx, a, b, c);
     g_usDepth++; g_usN = 0;
     char r = ((WalkFn)(g_usBase + RVA_WALK))(self, edx, a, b, c);
     g_usDepth--;

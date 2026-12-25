@@ -27,7 +27,7 @@ static int VcSelect(const float* tri, int n, const float* r, const float* base, 
 static void __cdecl VcTest()
 {
     int* count = (int*)(g_base + 0xFC8BC), n = *count, *hitIdx = (int*)(g_base + 0xFC930); float** tris = (float**)(g_base + 0xFC8C4), *all = *tris;
-    if (!g_castFast || n < 8 || !all || *(int*)(g_base + 0xFC8C8)) { g_vcOrig(); return; }
+    if (!g_castFast || !g_optOn || n < 8 || !all || *(int*)(g_base + 0xFC8C8)) { g_vcOrig(); return; }
     if (n > g_vcCap)
     {
         int cap = n + n / 2; float* t = (float*)realloc(g_vcTri, cap * 36); if (t) g_vcTri = t; int* x = (int*)realloc(g_vcIdx, cap * sizeof(int)); if (x) g_vcIdx = x;

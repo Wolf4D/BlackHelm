@@ -20,6 +20,7 @@ static bool AkSorted(BYTE* k, int n)     // checked once for each key array
 }
 static void __cdecl AnimKeyHook(float* out, AkAnim* a, float t)
 {
+    if (!g_optOn) { ((AkFn)g_akTramp)(out, a, t); return; }
     BYTE* k = a->keys; int n = a->n, r = -1;
     if (a->start == 0 && n > 2 && k && t >= (float)AK_TIME(k, 0) && AkSorted(k, n))
     {

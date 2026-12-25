@@ -38,15 +38,16 @@ static void MvSettings(bool first)
     MV_NUM(g_mvGrav, "plrgravity", 1, 1, 4) MV_NUM(g_mvJump, "plrjump", 1, 0.2f, 3)
     if (g_mvOn || g_mvGrav != 1 || g_mvJump != 1) Log("move: inertia %d (accel %.1f, friction %.1f, stop %.0f, air %.0f), gravity %.2f, jump %.2f", g_mvOn, g_mvAccel, g_mvFric, g_mvStop, g_mvAir, g_mvGrav, g_mvJump);
 }
-static float MvRise() { return g_mvBase ? sqrtf(g_mvGrav * g_mvJump) : 1; }     // start speed of a jump, 1 = the engine's 84
-static float MvHigh() { return g_mvBase ? g_mvJump : 1; }
+static int g_mvLive = 1;                 // 0 = the engine's gravity and jump (Switch.inc); never changes in the middle of a jump, its start speed goes with the gravity
+static float MvRise() { return g_mvBase && g_mvLive ? sqrtf(g_mvGrav * g_mvJump) : 1; }     // start speed of a jump, 1 = the engine's 84
+static float MvHigh() { return g_mvBase && g_mvLive ? g_mvJump : 1; }
 static void __cdecl MvFrame()
 {
     static bool jumped = false; float dt = g_mvDt; g_mvDt = 0; if (dt > 0.1f) dt = 0.1f;
     float x = MvF(MV_X), z = MvF(MV_Z); BYTE* b = MvBody(); bool jump = MvI(MV_JUMP) != 0, freeMove = MvFree();
     if (jump && !jumped && !freeMove) MvF(MV_Y) *= MvRise();
     jumped = jump;
-    if (!g_mvOn || !b || freeMove || !(fabsf(x) + fabsf(z) < 1e4f)) { g_mvV[0] = x; g_mvV[1] = z; g_mvSet[0] = x; g_mvSet[1] = z; return; }
+    if (!g_mvOn || !g_optOn || !b || freeMove || !(fabsf(x) + fabsf(z) < 1e4f)) { g_mvV[0] = x; g_mvV[1] = z; g_mvSet[0] = x; g_mvSet[1] = z; return; }
     const float* act = (const float*)(b + 0xE8); float y = *(float*)(b + 0x9C); float* v = g_mvV;
     if (!g_mvFloor)                      // in the air: the volume cast may have cut the way short (it leaves a quarter of the speed, along the wall)
     {
@@ -93,7 +94,7 @@ static void MvInstall()                   // in the first physics step: the prog
 }
 static void MvAfter()                     // after each physics step
 {
-    BYTE* b = g_mvBase && g_mvOn ? MvBody() : 0;
+    BYTE* b = g_mvBase && g_mvOn && g_optOn ? MvBody() : 0;
     for (int i = 0; b && i < g_mvWalls; i++)
     {
         const float* n = g_mvWall[i]; float took = (*(float*)(b + 0xE8) - g_mvPre[0]) * n[0] + (*(float*)(b + 0xF0) - g_mvPre[1]) * n[1], in = -(g_mvV[0] * n[0] + g_mvV[1] * n[1]);
@@ -108,9 +109,10 @@ static void MvStep(float dt)              // before each physics step
     MvSettings(state == 0); if (state == 0) state = 1;
     if (state == 1 && (g_mvOn || g_mvGrav != 1 || g_mvJump != 1 || g_mvLog)) { state = 2; MvInstall(); }
     if (!g_mvBase) return;
+    if (!MvI(MV_JUMP)) g_mvLive = g_optOn;
     if (g_mvLog && MvF(0xE46) - MvF(0x2E9F) < -0.2f && fabsf(MvF(MV_Y)) > 20) Log("move: cast lowers a jump by %.2f, speed up %.0f, %.0f over the floor", MvF(0x2E9F) - MvF(0xE46), MvF(MV_Y), MvF(0x2E9F) - g_floorY);
     g_mvDt += dt / 3; BYTE* b = MvBody(); if (b) { g_mvPre[0] = *(float*)(b + 0xE8); g_mvPre[1] = *(float*)(b + 0xF0); }
-    if (!b || g_mvGrav == 1 || MvFree() || (*(DWORD*)(b + 0x18) & 8)) return;      // flag 8 = no gravity
+    if (!b || !g_mvLive || g_mvGrav == 1 || MvFree() || (*(DWORD*)(b + 0x18) & 8)) return;      // flag 8 = no gravity
     float* vy = (float*)(b + 0xEC); bool off = MvI(MV_JUMP) != 0 || GetTickCount() - g_floorAt > 500 || *(float*)(b + 0x9C) > g_floorY + 4 || *(float*)(b + 0x9C) < g_floorY - 4;
     if (off && *vy > -200) *vy -= (g_mvGrav - 1) * 40 * dt;                      // 40 = the engine's own: 84 up, 88 units high; not in a long fall, a step must stay shorter than the player
 }

@@ -18,6 +18,7 @@ static BYTE* g_svTramp = 0; static HMODULE g_svMod = 0;
 static void* SvFind(const SvList* l, int id) { SvNode* p = l->head; for (int i = 0; i < l->n; i++, p = p->next) if (p->id == id) return p->val; return 0; }
 static void __cdecl SetVec4Hook(int id, DWORD x, DWORD y, DWORD z, DWORD w)
 {
+    if (!g_optOn) { ((SetVec4Fn)g_svTramp)(id, x, y, z, w); return; }
     int* type = (int*)SvFind((SvList*)((BYTE*)g_svMod + 0x1C1F8), id); DWORD* v = (DWORD*)SvFind((SvList*)((BYTE*)g_svMod + 0x1C204), id);
     if (!v || (type && *type != 3)) { ((SetVec4Fn)g_svTramp)(id, x, y, z, w); return; }
     v[0] = x; v[1] = y; v[2] = z; v[3] = w;
@@ -30,6 +31,7 @@ typedef void (__cdecl* SetGravFn)(int, int);
 static BYTE* g_osTramp = 0; static HMODULE g_osMod = 0; static LONG g_osKept = 0, g_osWoken = 0; static int g_odeSleep = 1;
 static void __cdecl SetGravHook(int id, int on)
 {
+    if (!g_optOn) { ((SetGravFn)g_osTramp)(id, on); return; }
     BYTE* a = *(BYTE**)((BYTE*)g_osMod + 0x7C42C), *e = *(BYTE**)((BYTE*)g_osMod + 0x7C430), *body = 0;
     for (; a < e; a += 220) if (*(int*)(a + 0x10) == id) { body = *(BYTE**)(a + 4); break; }
     if (!body) { ((SetGravFn)g_osTramp)(id, on); return; }

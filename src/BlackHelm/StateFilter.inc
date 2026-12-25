@@ -99,7 +99,7 @@ static HRESULT __stdcall SmBegin(void* fx, UINT* passes, DWORD flags)
         ((HRESULT (__stdcall*)(void*, void**))vt[72])(fx, &cur);
         if (cur != &g_smObj) { ((HRESULT (__stdcall*)(void*, void*))vt[71])(fx, &g_smObj); g_smSet++; }
     }
-    if (g_fxNoSave) flags |= g_fxNoSave;   // D3DXFX_DONOTSAVESTATE 1, ..SHADERSTATE 2, ..SAMPLERSTATE 4
+    if (g_fxNoSave && g_optOn) flags |= g_fxNoSave;   // D3DXFX_DONOTSAVESTATE 1, ..SHADERSTATE 2, ..SAMPLERSTATE 4
     HRESULT hr = g_smBeginOrig(fx, passes, flags);
     FrBegun(fx, passes, hr);
     return hr;

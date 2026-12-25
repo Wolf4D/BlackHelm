@@ -41,7 +41,7 @@ static DWORD WINAPI CgThread(void*)
             if (g == g_cgCur) s -= ob - oa;
             load[g] = s > 0 ? s / span : 0; if (load[g] < load[best]) best = g;
         }
-        memcpy(a, b, sizeof a); oa = ob; t0 = t1;
+        memcpy(a, b, sizeof a); oa = ob; t0 = t1; if (!g_optOn) { votes = 0; continue; }
         if (load[g_cgCur] - load[best] <= 1.0) { votes = 0; continue; }
         if (best != voted) { voted = best; votes = 0; }
         if (++votes < 2) continue;
@@ -49,6 +49,11 @@ static DWORD WINAPI CgThread(void*)
         if (!CgUse(best)) return 0;
         Log("cores: moved from group %d to %d (other programs keep %.1f and %.1f cores busy there)", from, best, load[from], load[best]);
     }
+}
+static void CoresSwitch()         // the choice given back to Windows, or taken again (Switch.inc)
+{
+    if (g_cgCur < 0) return;
+    if (g_optOn) CgUse(g_cgCur); else g_cgSet(GetCurrentProcess(), 0, 0);
 }
 static void CoresInstall()
 {

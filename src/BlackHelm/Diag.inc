@@ -108,14 +108,14 @@ static BOOL WINAPI SameCursorPos(int x, int y)
 {
     g_scpCalls++;
     POINT p;
-    if (g_sameCursor && GetCursorPos(&p) && p.x == x && p.y == y) { g_scpSkips++; return TRUE; }
+    if (g_sameCursor && g_optOn && GetCursorPos(&p) && p.x == x && p.y == y) { g_scpSkips++; return TRUE; }
     return g_scpOrig(x, y);
 }
 static int g_peekThrottleUs = 1000;
 static LONGLONG g_peekEmptyAt = 0, g_peekGap = 0, g_peekGap16 = 0; static LONG g_peekEmptyFrame = -1; static int g_peekFrame = 1;
 static BOOL WINAPI DiagPeek(LPMSG m, HWND h, UINT a, UINT b, UINT r)
 {
-    if (g_peekGap && !h && !a && !b && GetCurrentThreadId() == g_mainTid)
+    if (g_peekGap && g_optOn && !h && !a && !b && GetCurrentThreadId() == g_mainTid)
     {
         LARGE_INTEGER t; QueryPerformanceCounter(&t);
         if (g_peekEmptyAt && t.QuadPart - g_peekEmptyAt < g_peekGap) { InterlockedIncrement(&g_peekSkipped); return FALSE; }
@@ -210,7 +210,8 @@ static HANDLE ExistCheck(PCreateFileA orig, LPCSTR n, DWORD a, DWORD s, LPSECURI
 {
     LARGE_INTEGER q0, q1; QueryPerformanceCounter(&q0);
     HANDLE r;
-    if (g_existCacheMs <= 0 && g_existHot > 0) r = ExistHot(orig, n, a, s, sa, c, f, t);
+    if (!g_optOn) r = orig(n, a, s, sa, c, f, t);
+    else if (g_existCacheMs <= 0 && g_existHot > 0) r = ExistHot(orig, n, a, s, sa, c, f, t);
     else if (g_existCacheMs <= 0) r = g_existFast ? ExistFast(n) : orig(n, a, s, sa, c, f, t);
     else r = ExistCheckCached(orig, n, a, s, sa, c, f, t);
     DWORD e = GetLastError(); QueryPerformanceCounter(&q1); g_exN++; g_exT += q1.QuadPart - q0.QuadPart; SetLastError(e);
